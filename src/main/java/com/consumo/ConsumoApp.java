@@ -1,0 +1,59 @@
+package com.consumo;
+
+import com.consumo.navigation.NavDestination;
+import com.consumo.navigation.NavigationController;
+import com.consumo.theme.ThemeManager;
+import com.consumo.ui.MainLayout;
+import com.consumo.ui.views.BillGenerationView;
+import com.consumo.ui.views.BillingHistoryView;
+import com.consumo.ui.views.OverviewView;
+import com.consumo.ui.views.PaymentsView;
+import com.consumo.ui.views.SettingsView;
+import com.consumo.ui.views.TenantsView;
+import javafx.application.Application;
+import javafx.scene.Scene;
+import javafx.stage.Stage;
+
+/**
+ * Main JavaFX application entry point for Consumo.
+ */
+public final class ConsumoApp extends Application {
+
+    private static final double INITIAL_WIDTH = 1120.0;
+    private static final double INITIAL_HEIGHT = 720.0;
+    private static final double MIN_WIDTH = 820.0;
+    private static final double MIN_HEIGHT = 560.0;
+
+    @Override
+    public void start(Stage primaryStage) {
+        ThemeManager themeManager = new ThemeManager();
+        NavigationController navigationController = createNavigationController(themeManager);
+
+        MainLayout root = new MainLayout(navigationController);
+        navigationController.navigateTo(NavDestination.OVERVIEW);
+
+        Scene scene = new Scene(root, INITIAL_WIDTH, INITIAL_HEIGHT);
+        themeManager.attachScene(scene);
+
+        primaryStage.setTitle("Consumo");
+        primaryStage.setMinWidth(MIN_WIDTH);
+        primaryStage.setMinHeight(MIN_HEIGHT);
+        primaryStage.setScene(scene);
+        primaryStage.show();
+    }
+
+    private NavigationController createNavigationController(ThemeManager themeManager) {
+        NavigationController controller = new NavigationController();
+        controller.registerView(NavDestination.OVERVIEW, OverviewView::new);
+        controller.registerView(NavDestination.TENANTS, TenantsView::new);
+        controller.registerView(NavDestination.BILL_GENERATION, BillGenerationView::new);
+        controller.registerView(NavDestination.PAYMENTS, PaymentsView::new);
+        controller.registerView(NavDestination.BILLING_HISTORY, BillingHistoryView::new);
+        controller.registerView(NavDestination.SETTINGS, () -> new SettingsView(themeManager));
+        return controller;
+    }
+
+    public static void main(String[] args) {
+        launch(args);
+    }
+}

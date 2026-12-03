@@ -1,0 +1,37 @@
+/*
+ * Preset 3: Dark Mode
+ * Primary palette: Dark Background (#171B22), Elevated Surface (#293341), Blue Accent (#5B9BD5)
+ */
+.root {
+    -consumo-bg: #171B22;
+    -consumo-surface: #212834;
+    -consumo-surface-subtle: #293341;
+    -consumo-border: #2F3B4C;
+    -consumo-border-strong: #415066;
+
+    -consumo-text-primary: #EBF0F6;
+    -consumo-text-secondary: #B4C1D0;
+    -consumo-text-muted: #8292A6;
+
+    -consumo-accent: #5B9BD5;
+    -consumo-accent-bright: #5B9BD5;
+    -consumo-accent-hover: #73ACE0;
+    -consumo-accent-soft: #22354A;
+
+    -consumo-sidebar-bg: #1D232E;
+    -consumo-sidebar-border: #2F3B4C;
+    -consumo-sidebar-brand-text: #EBF0F6;
+    -consumo-sidebar-brand-sub: #8292A6;
+    -consumo-sidebar-toggle-hover: #293341;
+
+    -consumo-nav-text: #C5D1DF;
+    -consumo-nav-icon: #8D9EB2;
+    -consumo-nav-hover-bg: #252E3C;
+    -consumo-nav-active-bg: #293341;
+    -consumo-nav-active-text: #FFFFFF;
+    -consumo-nav-active-icon: #5B9BD5;
+    -consumo-nav-active-indicator: #5B9BD5;
+
+    -consumo-badge-bg: #22354A;
+    -consumo-badge-text: #8EC2EE;
+}

@@ -1,0 +1,37 @@
+/*
+ * Preset 2: Slate & Amber
+ * Primary palette: Off-white (#F8FAFC), Slate (#263445), Amber (#E5A343)
+ */
+.root {
+    -consumo-bg: #F8FAFC;
+    -consumo-surface: #FFFFFF;
+    -consumo-surface-subtle: #F1F5F9;
+    -consumo-border: #DCE3EB;
+    -consumo-border-strong: #BECAD6;
+
+    -consumo-text-primary: #1E293B;
+    -consumo-text-secondary: #475569;
+    -consumo-text-muted: #64748B;
+
+    -consumo-accent: #C7821C;
+    -consumo-accent-bright: #E5A343;
+    -consumo-accent-hover: #AD6E13;
+    -consumo-accent-soft: #FCF2DF;
+
+    -consumo-sidebar-bg: #263445;
+    -consumo-sidebar-border: #1D2836;
+    -consumo-sidebar-brand-text: #F8FAFC;
+    -consumo-sidebar-brand-sub: #94A3B8;
+    -consumo-sidebar-toggle-hover: #324357;
+
+    -consumo-nav-text: #CBD5E1;
+    -consumo-nav-icon: #94A3B8;
+    -consumo-nav-hover-bg: #314256;
+    -consumo-nav-active-bg: #36495F;
+    -consumo-nav-active-text: #FFFFFF;
+    -consumo-nav-active-icon: #E5A343;
+    -consumo-nav-active-indicator: #E5A343;
+
+    -consumo-badge-bg: #FCF2DF;
+    -consumo-badge-text: #945B0E;
+}

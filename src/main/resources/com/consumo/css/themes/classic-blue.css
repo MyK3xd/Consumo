@@ -1,0 +1,37 @@
+/*
+ * Preset 1: Classic Blue
+ * Primary palette: White (#FFFFFF), Light Blue (#DCEEFF), Blue (#2878B8)
+ */
+.root {
+    -consumo-bg: #F6F9FC;
+    -consumo-surface: #FFFFFF;
+    -consumo-surface-subtle: #F1F6FB;
+    -consumo-border: #D9E5F0;
+    -consumo-border-strong: #B4CEE4;
+
+    -consumo-text-primary: #162433;
+    -consumo-text-secondary: #485B6E;
+    -consumo-text-muted: #6E8296;
+
+    -consumo-accent: #2878B8;
+    -consumo-accent-bright: #2878B8;
+    -consumo-accent-hover: #1F6399;
+    -consumo-accent-soft: #DCEEFF;
+
+    -consumo-sidebar-bg: #FFFFFF;
+    -consumo-sidebar-border: #D9E5F0;
+    -consumo-sidebar-brand-text: #162433;
+    -consumo-sidebar-brand-sub: #6E8296;
+    -consumo-sidebar-toggle-hover: #EDF5FC;
+
+    -consumo-nav-text: #34485C;
+    -consumo-nav-icon: #546B82;
+    -consumo-nav-hover-bg: #EDF5FC;
+    -consumo-nav-active-bg: #DCEEFF;
+    -consumo-nav-active-text: #1A5C91;
+    -consumo-nav-active-icon: #2878B8;
+    -consumo-nav-active-indicator: #2878B8;
+
+    -consumo-badge-bg: #DCEEFF;
+    -consumo-badge-text: #1C5E94;
+}

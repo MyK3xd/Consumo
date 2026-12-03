@@ -1,0 +1,138 @@
+package com.consumo.theme;
+
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
+import javafx.scene.Scene;
+
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Centralized theme manager responsible for registering available themes,
+ * tracking the active appearance, and applying CSS stylesheets to the JavaFX Scene.
+ */
+public final class ThemeManager {
+
+    private static final String BASE_STYLESHEET = "/com/consumo/css/base.css";
+
+    public static final AppTheme CLASSIC_BLUE = new AppTheme(
+            "classic-blue",
+            "Classic Blue",
+            "Clean white surfaces paired with calm blue accents.",
+            AppTheme.Mode.LIGHT,
+            "/com/consumo/css/themes/classic-blue.css",
+            List.of("#FFFFFF", "#DCEEFF", "#2878B8")
+    );
+
+    public static final AppTheme SLATE_AMBER = new AppTheme(
+            "slate-amber",
+            "Slate & Amber",
+            "Off-white workspace with a slate navigation rail and warm amber highlights.",
+            AppTheme.Mode.LIGHT,
+            "/com/consumo/css/themes/slate-amber.css",
+            List.of("#F8FAFC", "#263445", "#E5A343")
+    );
+
+    public static final AppTheme DARK_MODE = new AppTheme(
+            "dark-mode",
+            "Dark Mode",
+            "Low-glare dark surfaces with soft blue accents for extended viewing.",
+            AppTheme.Mode.DARK,
+            "/com/consumo/css/themes/dark-mode.css",
+            List.of("#171B22", "#293341", "#5B9BD5")
+    );
+
+    private final List<AppTheme> availableThemes = new ArrayList<>();
+    private final ObjectProperty<AppTheme> activeTheme = new SimpleObjectProperty<>(CLASSIC_BLUE);
+
+    private Scene attachedScene;
+    private String currentThemeStylesheetUrl;
+
+    public ThemeManager() {
+        availableThemes.add(CLASSIC_BLUE);
+        availableThemes.add(SLATE_AMBER);
+        availableThemes.add(DARK_MODE);
+
+        activeTheme.addListener((obs, previous, next) -> {
+            if (next != null) {
+                applyThemeToScene(next);
+            }
+        });
+    }
+
+    /**
+     * Attaches the manager to a JavaFX Scene, loading the base stylesheet
+     * and the currently active theme stylesheet.
+     */
+    public void attachScene(Scene scene) {
+        this.attachedScene = Objects.requireNonNull(scene, "scene must not be null");
+        String baseUrl = resolveStylesheet(BASE_STYLESHEET);
+        if (!scene.getStylesheets().contains(baseUrl)) {
+            scene.getStylesheets().add(baseUrl);
+        }
+        applyThemeToScene(activeTheme.get());
+    }
+
+    /**
+     * Registers an additional theme so the appearance system can be extended later.
+     */
+    public void registerTheme(AppTheme theme) {
+        Objects.requireNonNull(theme, "theme must not be null");
+        if (!availableThemes.contains(theme)) {
+            availableThemes.add(theme);
+        }
+    }
+
+    public List<AppTheme> getAvailableThemes() {
+        return Collections.unmodifiableList(availableThemes);
+    }
+
+    public List<AppTheme> getThemesByMode(AppTheme.Mode mode) {
+        return availableThemes.stream()
+                .filter(theme -> theme.getMode() == mode)
+                .toList();
+    }
+
+    public AppTheme getActiveTheme() {
+        return activeTheme.get();
+    }
+
+    public ReadOnlyObjectProperty<AppTheme> activeThemeProperty() {
+        return activeTheme;
+    }
+
+    public void setTheme(AppTheme theme) {
+        Objects.requireNonNull(theme, "theme must not be null");
+        if (!availableThemes.contains(theme)) {
+            throw new IllegalArgumentException("Unregistered theme: " + theme.getId());
+        }
+        activeTheme.set(theme);
+    }
+
+    private void applyThemeToScene(AppTheme theme) {
+        if (attachedScene == null) {
+            return;
+        }
+        String nextUrl = resolveStylesheet(theme.getStylesheetPath());
+        List<String> stylesheets = attachedScene.getStylesheets();
+
+        if (currentThemeStylesheetUrl != null) {
+            stylesheets.remove(currentThemeStylesheetUrl);
+        }
+        // Theme tokens load first so looked-up colors are available to base.css rules.
+        stylesheets.add(0, nextUrl);
+        currentThemeStylesheetUrl = nextUrl;
+    }
+
+    private String resolveStylesheet(String resourcePath) {
+        URL url = ThemeManager.class.getResource(resourcePath);
+        if (url == null) {
+            throw new IllegalStateException("Stylesheet resource not found: " + resourcePath);
+        }
+        return url.toExternalForm();
+    }
+}

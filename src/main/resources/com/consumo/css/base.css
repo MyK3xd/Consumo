@@ -1,0 +1,378 @@
+/*
+ * Consumo — Centralized Base Stylesheet
+ * All color values reference semantic tokens defined in the active theme stylesheet.
+ */
+
+.root {
+    -fx-font-family: "Segoe UI", "Inter", "System", sans-serif;
+    -fx-font-size: 13px;
+    -fx-background-color: -consumo-bg;
+    -fx-text-fill: -consumo-text-primary;
+}
+
+/* ==========================================================================
+   Application Shell
+   ========================================================================== */
+
+.app-shell {
+    -fx-background-color: -consumo-bg;
+}
+
+.content-host {
+    -fx-background-color: -consumo-bg;
+}
+
+/* ==========================================================================
+   Sidebar Navigation
+   ========================================================================== */
+
+.sidebar {
+    -fx-background-color: -consumo-sidebar-bg;
+    -fx-border-color: transparent -consumo-sidebar-border transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.sidebar-hover-expanded {
+    -fx-border-color: transparent -consumo-border-strong transparent transparent;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.14), 14, 0.05, 4, 0);
+}
+
+.sidebar-header {
+    -fx-padding: 16 12 14 14;
+    -fx-border-color: transparent transparent -consumo-sidebar-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.sidebar-brand-mark {
+    -fx-background-color: -consumo-accent-soft;
+    -fx-background-radius: 6;
+    -fx-min-width: 34;
+    -fx-min-height: 34;
+    -fx-max-width: 34;
+    -fx-max-height: 34;
+}
+
+.sidebar-brand-icon {
+    -fx-stroke: -consumo-accent-bright;
+    -fx-fill: transparent;
+    -fx-stroke-width: 1.8;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+}
+
+.sidebar-brand-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-sidebar-brand-text;
+}
+
+.sidebar-brand-subtitle {
+    -fx-font-size: 11px;
+    -fx-text-fill: -consumo-sidebar-brand-sub;
+}
+
+.sidebar-nav-list {
+    -fx-padding: 12 8 12 8;
+    -fx-spacing: 4;
+}
+
+.sidebar-footer {
+    -fx-padding: 10 8 12 8;
+    -fx-border-color: -consumo-sidebar-border transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.sidebar-toggle-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-padding: 8 10 8 10;
+    -fx-cursor: hand;
+    -fx-alignment: CENTER_LEFT;
+    -fx-text-fill: -consumo-nav-text;
+    -fx-font-size: 12.5px;
+}
+
+.sidebar-toggle-button:hover {
+    -fx-background-color: -consumo-sidebar-toggle-hover;
+}
+
+.sidebar-toggle-icon {
+    -fx-stroke: -consumo-nav-icon;
+    -fx-fill: transparent;
+    -fx-stroke-width: 1.7;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+}
+
+/* Navigation Item */
+
+.nav-item {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+    -fx-min-height: 40;
+    -fx-pref-height: 40;
+}
+
+.nav-item:hover {
+    -fx-background-color: -consumo-nav-hover-bg;
+}
+
+.nav-item-active {
+    -fx-background-color: -consumo-nav-active-bg;
+}
+
+.nav-item-active:hover {
+    -fx-background-color: -consumo-nav-active-bg;
+}
+
+.nav-item-indicator {
+    -fx-background-color: transparent;
+    -fx-background-radius: 2;
+    -fx-min-width: 3;
+    -fx-max-width: 3;
+    -fx-min-height: 20;
+    -fx-max-height: 20;
+}
+
+.nav-item-active .nav-item-indicator {
+    -fx-background-color: -consumo-nav-active-indicator;
+}
+
+.nav-item-icon {
+    -fx-stroke: -consumo-nav-icon;
+    -fx-fill: transparent;
+    -fx-stroke-width: 1.7;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+}
+
+.nav-item-active .nav-item-icon {
+    -fx-stroke: -consumo-nav-active-icon;
+}
+
+.nav-item-label {
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
+    -fx-text-fill: -consumo-nav-text;
+}
+
+.nav-item-active .nav-item-label {
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-nav-active-text;
+}
+
+/* ==========================================================================
+   Page Structure (Shared across all pages)
+   ========================================================================== */
+
+.page-scroll {
+    -fx-background-color: -consumo-bg;
+    -fx-background: -consumo-bg;
+    -fx-border-color: transparent;
+}
+
+.page-scroll > .viewport {
+    -fx-background-color: -consumo-bg;
+}
+
+.page-container {
+    -fx-background-color: -consumo-bg;
+    -fx-padding: 28 36 32 36;
+    -fx-spacing: 24;
+}
+
+.page-header {
+    -fx-spacing: 4;
+    -fx-padding: 0 0 16 0;
+    -fx-border-color: transparent transparent -consumo-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.page-title {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-text-primary;
+}
+
+.page-subtitle {
+    -fx-font-size: 13px;
+    -fx-text-fill: -consumo-text-secondary;
+}
+
+/* ==========================================================================
+   Reusable Under Construction Placeholder
+   ========================================================================== */
+
+.placeholder-panel {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: -consumo-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 40 36 40 36;
+    -fx-spacing: 14;
+    -fx-alignment: CENTER;
+    -fx-max-width: 560;
+}
+
+.placeholder-icon-badge {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-border-color: -consumo-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-min-width: 56;
+    -fx-min-height: 56;
+    -fx-max-width: 56;
+    -fx-max-height: 56;
+}
+
+.placeholder-icon {
+    -fx-stroke: -consumo-accent;
+    -fx-fill: transparent;
+    -fx-stroke-width: 1.75;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+}
+
+.placeholder-status-pill {
+    -fx-background-color: -consumo-badge-bg;
+    -fx-background-radius: 4;
+    -fx-padding: 4 10 4 10;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-badge-text;
+}
+
+.placeholder-heading {
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-text-primary;
+}
+
+.placeholder-description {
+    -fx-font-size: 13px;
+    -fx-text-fill: -consumo-text-secondary;
+    -fx-text-alignment: CENTER;
+    -fx-line-spacing: 3;
+}
+
+/* ==========================================================================
+   Settings View & Theme Selector
+   ========================================================================== */
+
+.settings-section {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: -consumo-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 22 24 24 24;
+    -fx-spacing: 18;
+    -fx-max-width: 780;
+}
+
+.settings-section-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-text-primary;
+}
+
+.settings-section-description {
+    -fx-font-size: 12.5px;
+    -fx-text-fill: -consumo-text-secondary;
+}
+
+.settings-group-label {
+    -fx-font-size: 11.5px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-text-muted;
+}
+
+.theme-card {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-border-color: -consumo-border;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 14 16 14 16;
+    -fx-spacing: 10;
+    -fx-cursor: hand;
+}
+
+.theme-card:hover {
+    -fx-border-color: -consumo-border-strong;
+}
+
+.theme-card-selected {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: -consumo-accent;
+    -fx-border-width: 1.8;
+}
+
+.theme-card-selected:hover {
+    -fx-border-color: -consumo-accent;
+}
+
+.theme-card-name {
+    -fx-font-size: 13.5px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-text-primary;
+}
+
+.theme-card-description {
+    -fx-font-size: 12px;
+    -fx-text-fill: -consumo-text-secondary;
+    -fx-line-spacing: 2;
+}
+
+.theme-card-active-badge {
+    -fx-background-color: -consumo-badge-bg;
+    -fx-background-radius: 4;
+    -fx-padding: 2 8 2 8;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-badge-text;
+}
+
+.theme-swatch {
+    -fx-min-width: 24;
+    -fx-min-height: 24;
+    -fx-max-width: 24;
+    -fx-max-height: 24;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+    -fx-border-color: -consumo-border-strong;
+    -fx-border-width: 1;
+}
+
+/* ==========================================================================
+   ScrollBar Refinement
+   ========================================================================== */
+
+.scroll-bar:vertical,
+.scroll-bar:horizontal {
+    -fx-background-color: transparent;
+}
+
+.scroll-bar:vertical .thumb,
+.scroll-bar:horizontal .thumb {
+    -fx-background-color: -consumo-border-strong;
+    -fx-background-radius: 4;
+}
+
+.scroll-bar:vertical .increment-button,
+.scroll-bar:vertical .decrement-button,
+.scroll-bar:horizontal .increment-button,
+.scroll-bar:horizontal .decrement-button {
+    -fx-padding: 0;
+    -fx-background-color: transparent;
+}
+
+.scroll-bar .increment-arrow,
+.scroll-bar .decrement-arrow {
+    -fx-shape: "";
+    -fx-padding: 0;
+}
