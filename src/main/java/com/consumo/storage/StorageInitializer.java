@@ -1,0 +1,50 @@
+package com.consumo.storage;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Ensures the configured data and backup directories and initial CSV files exist on startup.
+ */
+public final class StorageInitializer {
+
+    private final StorageConfig config;
+
+    public StorageInitializer(StorageConfig config) {
+        this.config = Objects.requireNonNull(config, "StorageConfig must not be null.");
+    }
+
+    /**
+     * Creates data and backup directories if missing, generates initial empty CSV files
+     * with valid headers if absent, and validates existing CSV files.
+     */
+    public void initialize() {
+        try {
+            Files.createDirectories(config.getDataDirectory());
+            Files.createDirectories(config.getBackupDirectory());
+        } catch (IOException ex) {
+            throw new StorageException(
+                    "Unable to create storage directories at " + config.getDataDirectory()
+                            + " / " + config.getBackupDirectory(),
+                    ex
+            );
+        }
+
+        ensureCsvFile(config.getConsumersFile(), CsvConsumerRepository.HEADER);
+        ensureCsvFile(config.getConsumerUtilitiesFile(), CsvUtilityAssignmentRepository.HEADER);
+
+        // Validate existing files immediately on startup so corruption is caught early.
+        CsvConsumerRepository.loadAndValidateFile(config.getConsumersFile());
+        CsvUtilityAssignmentRepository.loadAndValidateFile(config.getConsumerUtilitiesFile());
+    }
+
+    private void ensureCsvFile(Path file, List<String> header) {
+        if (!Files.exists(file)) {
+            String initialContent = CsvCodec.formatDocument(header, List.of());
+            CsvFileSupport.writeAtomically(file, initialContent);
+        }
+    }
+}

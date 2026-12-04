@@ -5,7 +5,7 @@ package com.consumo.navigation;
  */
 public enum NavDestination {
     OVERVIEW("Overview", "Household utility billing workspace summary"),
-    TENANTS("Tenants", "Manage household tenants and unit assignments"),
+    TENANTS("Consumers", "Manage household tenants and unit assignments"),
     BILL_GENERATION("Bill Generation", "Prepare and review shared water billing periods"),
     PAYMENTS("Payments", "Record and track tenant utility payments"),
     BILLING_HISTORY("Billing History", "Review archived billing periods and past statements"),

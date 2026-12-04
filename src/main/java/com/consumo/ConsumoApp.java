@@ -2,6 +2,7 @@ package com.consumo;
 
 import com.consumo.navigation.NavDestination;
 import com.consumo.navigation.NavigationController;
+import com.consumo.storage.StorageException;
 import com.consumo.theme.ThemeManager;
 import com.consumo.ui.MainLayout;
 import com.consumo.ui.views.BillGenerationView;
@@ -12,6 +13,7 @@ import com.consumo.ui.views.SettingsView;
 import com.consumo.ui.views.TenantsView;
 import javafx.application.Application;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.stage.Stage;
 
 /**
@@ -26,8 +28,20 @@ public final class ConsumoApp extends Application {
 
     @Override
     public void start(Stage primaryStage) {
+        AppContext appContext;
+        try {
+            appContext = AppContext.initializeDefault();
+        } catch (StorageException ex) {
+            Alert alert = new Alert(Alert.AlertType.ERROR);
+            alert.setTitle("Consumo — Storage Error");
+            alert.setHeaderText("Unable to initialize local data storage");
+            alert.setContentText(ex.getMessage());
+            alert.showAndWait();
+            return;
+        }
+
         ThemeManager themeManager = new ThemeManager();
-        NavigationController navigationController = createNavigationController(themeManager);
+        NavigationController navigationController = createNavigationController(themeManager, appContext);
 
         MainLayout root = new MainLayout(navigationController);
         navigationController.navigateTo(NavDestination.OVERVIEW);
@@ -42,14 +56,17 @@ public final class ConsumoApp extends Application {
         primaryStage.show();
     }
 
-    private NavigationController createNavigationController(ThemeManager themeManager) {
+    private NavigationController createNavigationController(ThemeManager themeManager, AppContext appContext) {
         NavigationController controller = new NavigationController();
         controller.registerView(NavDestination.OVERVIEW, OverviewView::new);
         controller.registerView(NavDestination.TENANTS, TenantsView::new);
         controller.registerView(NavDestination.BILL_GENERATION, BillGenerationView::new);
         controller.registerView(NavDestination.PAYMENTS, PaymentsView::new);
         controller.registerView(NavDestination.BILLING_HISTORY, BillingHistoryView::new);
-        controller.registerView(NavDestination.SETTINGS, () -> new SettingsView(themeManager));
+        controller.registerView(
+                NavDestination.SETTINGS,
+                () -> new SettingsView(themeManager, appContext.getStorageConfig(), appContext.getBackupService())
+        );
         return controller;
     }
 

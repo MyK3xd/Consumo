@@ -1,0 +1,106 @@
+package com.consumo.storage;
+
+import java.nio.file.Path;
+import java.util.Objects;
+
+/**
+ * Configurable storage locations for Consumo's data and backup directories.
+ *
+ * <p>Default layout (outside the source repository, suitable for a portable app):
+ * <pre>
+ * &lt;consumo.home&gt;/
+ * ├── data/
+ * │   ├── consumers.csv
+ * │   └── consumer_utilities.csv
+ * └── backup-data/
+ *     └── YYYY-MM-DD/
+ *         └── HH-mm-ss/
+ * </pre>
+ *
+ * <p>Locations may be overridden via JVM system properties ({@code consumo.home},
+ * {@code consumo.data.dir}, {@code consumo.backup.dir}) or environment variables
+ * ({@code CONSUMO_HOME}, {@code CONSUMO_DATA_DIR}, {@code CONSUMO_BACKUP_DIR}).</p>
+ */
+public final class StorageConfig {
+
+    public static final String CONSUMERS_FILE_NAME = "consumers.csv";
+    public static final String CONSUMER_UTILITIES_FILE_NAME = "consumer_utilities.csv";
+
+    public static final String PROP_HOME = "consumo.home";
+    public static final String PROP_DATA_DIR = "consumo.data.dir";
+    public static final String PROP_BACKUP_DIR = "consumo.backup.dir";
+
+    public static final String ENV_HOME = "CONSUMO_HOME";
+    public static final String ENV_DATA_DIR = "CONSUMO_DATA_DIR";
+    public static final String ENV_BACKUP_DIR = "CONSUMO_BACKUP_DIR";
+
+    private final Path dataDirectory;
+    private final Path backupDirectory;
+
+    private StorageConfig(Path dataDirectory, Path backupDirectory) {
+        this.dataDirectory = Objects.requireNonNull(dataDirectory, "Data directory must not be null.")
+                .toAbsolutePath()
+                .normalize();
+        this.backupDirectory = Objects.requireNonNull(backupDirectory, "Backup directory must not be null.")
+                .toAbsolutePath()
+                .normalize();
+    }
+
+    public static StorageConfig of(Path dataDirectory, Path backupDirectory) {
+        return new StorageConfig(dataDirectory, backupDirectory);
+    }
+
+    public static StorageConfig fromRoot(Path rootDirectory) {
+        Objects.requireNonNull(rootDirectory, "Root directory must not be null.");
+        Path normalizedRoot = rootDirectory.toAbsolutePath().normalize();
+        return new StorageConfig(
+                normalizedRoot.resolve("data"),
+                normalizedRoot.resolve("backup-data")
+        );
+    }
+
+    /**
+     * Resolves storage paths from system properties, environment variables, or the
+     * default user-home portable folder ({@code <user.home>/Consumo}).
+     */
+    public static StorageConfig resolveDefault() {
+        String configuredHome = firstNonBlank(System.getProperty(PROP_HOME), System.getenv(ENV_HOME));
+        Path baseRoot = configuredHome != null
+                ? Path.of(configuredHome)
+                : Path.of(System.getProperty("user.home"), "Consumo");
+
+        String configuredData = firstNonBlank(System.getProperty(PROP_DATA_DIR), System.getenv(ENV_DATA_DIR));
+        String configuredBackup = firstNonBlank(System.getProperty(PROP_BACKUP_DIR), System.getenv(ENV_BACKUP_DIR));
+
+        Path dataDir = configuredData != null ? Path.of(configuredData) : baseRoot.resolve("data");
+        Path backupDir = configuredBackup != null ? Path.of(configuredBackup) : baseRoot.resolve("backup-data");
+
+        return new StorageConfig(dataDir, backupDir);
+    }
+
+    public Path getDataDirectory() {
+        return dataDirectory;
+    }
+
+    public Path getBackupDirectory() {
+        return backupDirectory;
+    }
+
+    public Path getConsumersFile() {
+        return dataDirectory.resolve(CONSUMERS_FILE_NAME);
+    }
+
+    public Path getConsumerUtilitiesFile() {
+        return dataDirectory.resolve(CONSUMER_UTILITIES_FILE_NAME);
+    }
+
+    private static String firstNonBlank(String primary, String fallback) {
+        if (primary != null && !primary.isBlank()) {
+            return primary.trim();
+        }
+        if (fallback != null && !fallback.isBlank()) {
+            return fallback.trim();
+        }
+        return null;
+    }
+}

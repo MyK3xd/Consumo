@@ -1,9 +1,18 @@
 package com.consumo.ui.views;
 
+import com.consumo.backup.BackupException;
+import com.consumo.backup.BackupRecord;
+import com.consumo.backup.BackupService;
+import com.consumo.backup.RestoreResult;
 import com.consumo.navigation.NavDestination;
+import com.consumo.storage.StorageConfig;
 import com.consumo.theme.AppTheme;
 import com.consumo.theme.ThemeManager;
 import javafx.geometry.Pos;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.input.KeyCode;
@@ -15,18 +24,32 @@ import javafx.scene.layout.VBox;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
- * Settings page providing functional appearance controls backed by {@link ThemeManager}.
+ * Settings page providing appearance controls backed by {@link ThemeManager}
+ * and manual backup/restore controls backed by {@link BackupService}.
  */
 public final class SettingsView extends ScrollPane {
 
     private final ThemeManager themeManager;
+    private final StorageConfig storageConfig;
+    private final BackupService backupService;
     private final Map<AppTheme, VBox> themeCards = new HashMap<>();
     private final Map<AppTheme, Label> activeBadges = new HashMap<>();
 
+    private ComboBox<BackupRecord> backupSelector;
+    private Button restoreButton;
+    private Label backupStatusLabel;
+
     public SettingsView(ThemeManager themeManager) {
+        this(themeManager, null, null);
+    }
+
+    public SettingsView(ThemeManager themeManager, StorageConfig storageConfig, BackupService backupService) {
         this.themeManager = themeManager;
+        this.storageConfig = storageConfig;
+        this.backupService = backupService;
 
         getStyleClass().add("page-scroll");
         setFitToWidth(true);
@@ -36,6 +59,9 @@ public final class SettingsView extends ScrollPane {
         VBox appearanceSection = buildAppearanceSection();
 
         VBox pageContainer = new VBox(header, appearanceSection);
+        if (backupService != null && storageConfig != null) {
+            pageContainer.getChildren().add(buildDataBackupSection());
+        }
         pageContainer.getStyleClass().add("page-container");
         pageContainer.setFillWidth(true);
 
@@ -161,5 +187,141 @@ public final class SettingsView extends ScrollPane {
                 badge.setManaged(isSelected);
             }
         }
+    }
+
+    private VBox buildDataBackupSection() {
+        Label sectionTitle = new Label("Data & Backups");
+        sectionTitle.getStyleClass().add("settings-section-title");
+
+        Label sectionDescription = new Label(
+                "Create timestamped backups of your local data folder or restore from a validated snapshot. "
+                        + "A safety backup of current data is always created automatically before any restoration."
+        );
+        sectionDescription.getStyleClass().add("settings-section-description");
+        sectionDescription.setWrapText(true);
+
+        VBox sectionHeader = new VBox(4, sectionTitle, sectionDescription);
+
+        Label dataPathLabel = new Label("Data folder: " + storageConfig.getDataDirectory());
+        dataPathLabel.getStyleClass().add("settings-path-text");
+        dataPathLabel.setWrapText(true);
+
+        Label backupPathLabel = new Label("Backups folder: " + storageConfig.getBackupDirectory());
+        backupPathLabel.getStyleClass().add("settings-path-text");
+        backupPathLabel.setWrapText(true);
+
+        VBox pathBox = new VBox(4, dataPathLabel, backupPathLabel);
+        pathBox.getStyleClass().add("settings-path-box");
+
+        Button createBackupButton = new Button("Create Backup Now");
+        createBackupButton.getStyleClass().add("settings-button-primary");
+        createBackupButton.setOnAction(event -> handleCreateBackup());
+
+        Button refreshButton = new Button("Refresh List");
+        refreshButton.getStyleClass().add("settings-button-secondary");
+        refreshButton.setOnAction(event -> refreshBackupList());
+
+        HBox createRow = new HBox(10, createBackupButton, refreshButton);
+        createRow.setAlignment(Pos.CENTER_LEFT);
+
+        Label restoreHeading = new Label("RESTORE FROM BACKUP");
+        restoreHeading.getStyleClass().add("settings-group-label");
+
+        backupSelector = new ComboBox<>();
+        backupSelector.getStyleClass().add("settings-combo");
+        backupSelector.setPromptText("No backups available yet");
+        backupSelector.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(backupSelector, Priority.ALWAYS);
+
+        restoreButton = new Button("Restore Selected");
+        restoreButton.getStyleClass().add("settings-button-secondary");
+        restoreButton.setOnAction(event -> handleRestoreBackup());
+
+        HBox restoreRow = new HBox(10, backupSelector, restoreButton);
+        restoreRow.setAlignment(Pos.CENTER_LEFT);
+
+        VBox restoreGroup = new VBox(8, restoreHeading, restoreRow);
+
+        backupStatusLabel = new Label();
+        backupStatusLabel.setWrapText(true);
+        backupStatusLabel.setVisible(false);
+        backupStatusLabel.setManaged(false);
+
+        refreshBackupList();
+
+        VBox section = new VBox(sectionHeader, pathBox, createRow, restoreGroup, backupStatusLabel);
+        section.getStyleClass().add("settings-section");
+        return section;
+    }
+
+    private void handleCreateBackup() {
+        try {
+            BackupRecord created = backupService.createBackup();
+            refreshBackupList();
+            backupSelector.getSelectionModel().select(created);
+            showBackupStatus("Backup created: " + created.displayLabel(), false);
+        } catch (BackupException ex) {
+            showBackupStatus("Backup failed: " + ex.getMessage(), true);
+        }
+    }
+
+    private void handleRestoreBackup() {
+        BackupRecord selected = backupSelector.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            showBackupStatus("Select a backup snapshot to restore.", true);
+            return;
+        }
+
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.setTitle("Confirm Backup Restoration");
+        confirm.setHeaderText("Restore data from " + selected.displayLabel() + "?");
+        confirm.setContentText(
+                "Consumo will validate the selected backup and automatically create a safety backup "
+                        + "of your current data before restoring."
+        );
+
+        Optional<ButtonType> choice = confirm.showAndWait();
+        if (choice.isEmpty() || choice.get() != ButtonType.OK) {
+            return;
+        }
+
+        try {
+            RestoreResult result = backupService.restoreBackup(selected.directory());
+            refreshBackupList();
+            showBackupStatus(
+                    "Restored " + result.restoredFileCount() + " file(s) from " + selected.displayLabel()
+                            + ". Safety backup saved to: " + result.safetyBackupDirectory().getFileName(),
+                    false
+            );
+        } catch (BackupException ex) {
+            showBackupStatus("Restore failed: " + ex.getMessage(), true);
+        }
+    }
+
+    private void refreshBackupList() {
+        if (backupService == null || backupSelector == null) {
+            return;
+        }
+        try {
+            List<BackupRecord> backups = backupService.listBackups();
+            backupSelector.getItems().setAll(backups);
+            if (!backups.isEmpty()) {
+                backupSelector.getSelectionModel().selectFirst();
+                restoreButton.setDisable(false);
+            } else {
+                restoreButton.setDisable(true);
+            }
+        } catch (BackupException ex) {
+            restoreButton.setDisable(true);
+            showBackupStatus("Unable to read backups folder: " + ex.getMessage(), true);
+        }
+    }
+
+    private void showBackupStatus(String message, boolean isError) {
+        backupStatusLabel.setText(message);
+        backupStatusLabel.getStyleClass().removeAll("settings-status-success", "settings-status-error");
+        backupStatusLabel.getStyleClass().add(isError ? "settings-status-error" : "settings-status-success");
+        backupStatusLabel.setVisible(true);
+        backupStatusLabel.setManaged(true);
     }
 }

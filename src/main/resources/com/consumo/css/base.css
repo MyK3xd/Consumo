@@ -348,6 +348,83 @@
     -fx-border-width: 1;
 }
 
+.settings-path-box {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-border-color: -consumo-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 10 12 10 12;
+}
+
+.settings-path-text {
+    -fx-font-size: 12px;
+    -fx-text-fill: -consumo-text-secondary;
+}
+
+.settings-button-primary {
+    -fx-background-color: -consumo-accent;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+    -fx-font-size: 12.5px;
+    -fx-padding: 8 16 8 16;
+    -fx-background-radius: 6;
+    -fx-cursor: hand;
+}
+
+.settings-button-primary:hover {
+    -fx-background-color: -consumo-accent-hover;
+}
+
+.settings-button-secondary {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-border-color: -consumo-border-strong;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-text-fill: -consumo-text-primary;
+    -fx-font-size: 12.5px;
+    -fx-padding: 7 14 7 14;
+    -fx-cursor: hand;
+}
+
+.settings-button-secondary:hover {
+    -fx-border-color: -consumo-accent;
+}
+
+.settings-combo {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-border-color: -consumo-border-strong;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 2 6 2 6;
+}
+
+.settings-combo .list-cell {
+    -fx-text-fill: -consumo-text-primary;
+    -fx-background-color: transparent;
+}
+
+.settings-status-success {
+    -fx-background-color: -consumo-badge-bg;
+    -fx-text-fill: -consumo-badge-text;
+    -fx-background-radius: 6;
+    -fx-padding: 8 12 8 12;
+    -fx-font-size: 12.5px;
+}
+
+.settings-status-error {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-border-color: #C84B31;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-text-fill: #C84B31;
+    -fx-padding: 8 12 8 12;
+    -fx-font-size: 12.5px;
+}
+
 /* ==========================================================================
    ScrollBar Refinement
    ========================================================================== */
