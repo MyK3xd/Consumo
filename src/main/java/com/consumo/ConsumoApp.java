@@ -7,10 +7,10 @@ import com.consumo.theme.ThemeManager;
 import com.consumo.ui.MainLayout;
 import com.consumo.ui.views.BillGenerationView;
 import com.consumo.ui.views.BillingHistoryView;
+import com.consumo.ui.views.ConsumersView;
 import com.consumo.ui.views.OverviewView;
 import com.consumo.ui.views.PaymentsView;
 import com.consumo.ui.views.SettingsView;
-import com.consumo.ui.views.TenantsView;
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
@@ -59,7 +59,19 @@ public final class ConsumoApp extends Application {
     private NavigationController createNavigationController(ThemeManager themeManager, AppContext appContext) {
         NavigationController controller = new NavigationController();
         controller.registerView(NavDestination.OVERVIEW, OverviewView::new);
-        controller.registerView(NavDestination.TENANTS, TenantsView::new);
+        controller.registerView(NavDestination.CONSUMERS, () -> {
+            ConsumersView view = new ConsumersView(
+                    appContext.getConsumerService(),
+                    appContext.getUtilityAssignmentService(),
+                    themeManager
+            );
+            controller.currentDestinationProperty().addListener((obs, oldDest, newDest) -> {
+                if (newDest == NavDestination.CONSUMERS) {
+                    view.refresh();
+                }
+            });
+            return view;
+        });
         controller.registerView(NavDestination.BILL_GENERATION, BillGenerationView::new);
         controller.registerView(NavDestination.PAYMENTS, PaymentsView::new);
         controller.registerView(NavDestination.BILLING_HISTORY, BillingHistoryView::new);

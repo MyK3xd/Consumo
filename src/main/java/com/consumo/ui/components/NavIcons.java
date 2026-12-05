@@ -21,7 +21,7 @@ public final class NavIcons {
     private static final String PATH_OVERVIEW =
             "M3 3 H10 V10 H3 Z M14 3 H21 V10 H14 Z M3 14 H10 V21 H3 Z M14 14 H21 V21 H14 Z";
 
-    private static final String PATH_TENANTS =
+    private static final String PATH_CONSUMERS =
             "M16 21 V19 A4 4 0 0 0 12 15 H6 A4 4 0 0 0 2 19 V21 "
                     + "M9 11 A4 4 0 1 0 9 3 A4 4 0 0 0 9 11 Z "
                     + "M22 21 V19 A4 4 0 0 0 19 15.13 "
@@ -62,7 +62,7 @@ public final class NavIcons {
     public static Node forDestination(NavDestination destination, double size, String styleClass) {
         String path = switch (destination) {
             case OVERVIEW -> PATH_OVERVIEW;
-            case TENANTS -> PATH_TENANTS;
+            case CONSUMERS -> PATH_CONSUMERS;
             case BILL_GENERATION -> PATH_BILL_GENERATION;
             case PAYMENTS -> PATH_PAYMENTS;
             case BILLING_HISTORY -> PATH_BILLING_HISTORY;

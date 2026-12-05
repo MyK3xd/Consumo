@@ -4,6 +4,8 @@ import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.Scene;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.DialogPane;
 
 import java.net.URL;
 import java.util.ArrayList;
@@ -111,6 +113,23 @@ public final class ThemeManager {
             throw new IllegalArgumentException("Unregistered theme: " + theme.getId());
         }
         activeTheme.set(theme);
+    }
+
+    /**
+     * Applies the active theme tokens and base stylesheet to a JavaFX {@link Dialog}
+     * so modals and confirmation alerts match Light and Dark themes.
+     */
+    public void applyToDialog(Dialog<?> dialog) {
+        if (dialog == null) {
+            return;
+        }
+        DialogPane pane = dialog.getDialogPane();
+        String themeUrl = resolveStylesheet(activeTheme.get().getStylesheetPath());
+        String baseUrl = resolveStylesheet(BASE_STYLESHEET);
+        pane.getStylesheets().setAll(themeUrl, baseUrl);
+        if (!pane.getStyleClass().contains("consumo-dialog")) {
+            pane.getStyleClass().add("consumo-dialog");
+        }
     }
 
     private void applyThemeToScene(AppTheme theme) {

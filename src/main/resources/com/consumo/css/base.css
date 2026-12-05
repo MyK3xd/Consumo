@@ -426,6 +426,266 @@
 }
 
 /* ==========================================================================
+   Consumer Management (Table, Filters, Pills, Forms & Dialogs)
+   ========================================================================== */
+
+.search-input,
+.form-input {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: -consumo-border-strong;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 7 11 7 11;
+    -fx-text-fill: -consumo-text-primary;
+    -fx-prompt-text-fill: -consumo-text-muted;
+}
+
+.search-input:focused,
+.form-input:focused {
+    -fx-border-color: -consumo-accent;
+}
+
+.filter-toggle {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: -consumo-border-strong;
+    -fx-border-width: 1;
+    -fx-text-fill: -consumo-text-secondary;
+    -fx-font-size: 12.5px;
+    -fx-padding: 7 14 7 14;
+    -fx-cursor: hand;
+}
+
+.filter-toggle-left {
+    -fx-background-radius: 6 0 0 6;
+    -fx-border-radius: 6 0 0 6;
+}
+
+.filter-toggle-right {
+    -fx-background-radius: 0 6 6 0;
+    -fx-border-radius: 0 6 6 0;
+    -fx-border-width: 1 1 1 0;
+}
+
+.filter-toggle:selected {
+    -fx-background-color: -consumo-accent;
+    -fx-border-color: -consumo-accent;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+}
+
+.consumo-table {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: -consumo-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-table-cell-border-color: transparent;
+}
+
+.consumo-table .column-header-background {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-background-radius: 8 8 0 0;
+    -fx-border-color: transparent transparent -consumo-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.consumo-table .column-header,
+.consumo-table .filler {
+    -fx-background-color: transparent;
+    -fx-size: 38;
+}
+
+.consumo-table .column-header .label {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-text-secondary;
+    -fx-alignment: CENTER_LEFT;
+    -fx-padding: 0 8 0 8;
+}
+
+.consumo-table .table-row-cell {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: transparent transparent -consumo-border transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-cell-size: 46;
+}
+
+.consumo-table .table-row-cell:empty {
+    -fx-border-color: transparent;
+}
+
+.consumo-table .table-row-cell:filled:hover {
+    -fx-background-color: -consumo-surface-subtle;
+}
+
+.consumo-table .table-row-cell:filled:selected {
+    -fx-background-color: -consumo-accent-soft;
+}
+
+.consumo-table .table-cell {
+    -fx-text-fill: -consumo-text-primary;
+    -fx-alignment: CENTER_LEFT;
+    -fx-padding: 4 8 4 8;
+}
+
+.table-id-cell {
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-accent;
+}
+
+.utility-pill {
+    -fx-background-color: -consumo-badge-bg;
+    -fx-text-fill: -consumo-badge-text;
+    -fx-background-radius: 4;
+    -fx-padding: 3 8 3 8;
+    -fx-font-size: 11.5px;
+    -fx-font-weight: bold;
+}
+
+.utility-pill-inactive {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-border-color: -consumo-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-text-fill: -consumo-text-muted;
+    -fx-padding: 2 8 2 8;
+    -fx-font-size: 11.5px;
+}
+
+.status-pill-active {
+    -fx-background-color: -consumo-badge-bg;
+    -fx-text-fill: -consumo-badge-text;
+    -fx-background-radius: 10;
+    -fx-padding: 3 10 3 10;
+    -fx-font-size: 11.5px;
+    -fx-font-weight: bold;
+}
+
+.status-pill-archived {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-border-color: -consumo-border-strong;
+    -fx-border-width: 1;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-text-fill: -consumo-text-muted;
+    -fx-padding: 2 10 2 10;
+    -fx-font-size: 11.5px;
+}
+
+.table-action-button {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-border-color: -consumo-border-strong;
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-text-fill: -consumo-text-primary;
+    -fx-font-size: 12px;
+    -fx-padding: 4 10 4 10;
+    -fx-cursor: hand;
+}
+
+.table-action-button:hover {
+    -fx-border-color: -consumo-accent;
+}
+
+.table-action-accent {
+    -fx-background-color: -consumo-accent;
+    -fx-background-radius: 5;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 5 10 5 10;
+    -fx-cursor: hand;
+}
+
+.table-action-accent:hover {
+    -fx-background-color: -consumo-accent-hover;
+}
+
+.table-action-danger {
+    -fx-background-color: transparent;
+    -fx-border-color: #C84B31;
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-text-fill: #C84B31;
+    -fx-font-size: 12px;
+    -fx-padding: 4 10 4 10;
+    -fx-cursor: hand;
+}
+
+.table-action-danger:hover {
+    -fx-background-color: #C84B31;
+    -fx-text-fill: #FFFFFF;
+}
+
+/* Dialogs & Details */
+
+.consumo-dialog {
+    -fx-background-color: -consumo-bg;
+}
+
+.consumo-dialog > .header-panel {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: transparent transparent -consumo-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.consumo-dialog > .header-panel .label {
+    -fx-text-fill: -consumo-text-primary;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.consumo-dialog > .content.label {
+    -fx-text-fill: -consumo-text-secondary;
+}
+
+.consumo-dialog .button-bar .button {
+    -fx-cursor: hand;
+}
+
+.form-label {
+    -fx-font-size: 12.5px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-text-secondary;
+}
+
+.form-helper {
+    -fx-font-size: 12px;
+    -fx-text-fill: -consumo-text-muted;
+}
+
+.form-checkbox {
+    -fx-text-fill: -consumo-text-primary;
+}
+
+.details-card {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: -consumo-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 14 16 14 16;
+}
+
+.details-value {
+    -fx-font-size: 13px;
+    -fx-text-fill: -consumo-text-primary;
+}
+
+.utility-row {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-border-color: -consumo-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 8 10 8 10;
+}
+
+/* ==========================================================================
    ScrollBar Refinement
    ========================================================================== */
 

@@ -35,8 +35,8 @@ public final class AppContext {
 
         this.consumerRepository = csvConsumerRepo;
         this.utilityAssignmentRepository = csvUtilityRepo;
-        this.consumerService = new ConsumerService(consumerRepository);
         this.utilityAssignmentService = new UtilityAssignmentService(consumerRepository, utilityAssignmentRepository);
+        this.consumerService = new ConsumerService(consumerRepository, utilityAssignmentService);
         this.backupService = new BackupService(storageConfig, () -> {
             csvConsumerRepo.reload();
             csvUtilityRepo.reload();
