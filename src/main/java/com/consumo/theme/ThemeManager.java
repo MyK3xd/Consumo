@@ -1,5 +1,7 @@
 package com.consumo.theme;
 
+import com.consumo.storage.AppPreferencesStore;
+import com.consumo.storage.StorageException;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
@@ -12,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Centralized theme manager responsible for registering available themes,
@@ -50,18 +53,31 @@ public final class ThemeManager {
 
     private final List<AppTheme> availableThemes = new ArrayList<>();
     private final ObjectProperty<AppTheme> activeTheme = new SimpleObjectProperty<>(CLASSIC_BLUE);
+    private final AppPreferencesStore preferencesStore;
 
     private Scene attachedScene;
     private String currentThemeStylesheetUrl;
 
     public ThemeManager() {
+        this(null);
+    }
+
+    public ThemeManager(AppPreferencesStore preferencesStore) {
+        this.preferencesStore = preferencesStore;
         availableThemes.add(CLASSIC_BLUE);
         availableThemes.add(SLATE_AMBER);
         availableThemes.add(DARK_MODE);
 
+        if (preferencesStore != null) {
+            preferencesStore.loadThemeId()
+                    .flatMap(this::findThemeById)
+                    .ifPresent(activeTheme::set);
+        }
+
         activeTheme.addListener((obs, previous, next) -> {
             if (next != null) {
                 applyThemeToScene(next);
+                persistThemeSafely(next);
             }
         });
     }
@@ -91,6 +107,16 @@ public final class ThemeManager {
 
     public List<AppTheme> getAvailableThemes() {
         return Collections.unmodifiableList(availableThemes);
+    }
+
+    public Optional<AppTheme> findThemeById(String themeId) {
+        if (themeId == null || themeId.isBlank()) {
+            return Optional.empty();
+        }
+        String normalized = themeId.trim();
+        return availableThemes.stream()
+                .filter(theme -> theme.getId().equalsIgnoreCase(normalized))
+                .findFirst();
     }
 
     public List<AppTheme> getThemesByMode(AppTheme.Mode mode) {
@@ -145,6 +171,17 @@ public final class ThemeManager {
         // Theme tokens load first so looked-up colors are available to base.css rules.
         stylesheets.add(0, nextUrl);
         currentThemeStylesheetUrl = nextUrl;
+    }
+
+    private void persistThemeSafely(AppTheme theme) {
+        if (preferencesStore == null) {
+            return;
+        }
+        try {
+            preferencesStore.saveThemeId(theme.getId());
+        } catch (StorageException ignored) {
+            // Do not interrupt active UI theme switching if the preferences file cannot be written.
+        }
     }
 
     private String resolveStylesheet(String resourcePath) {

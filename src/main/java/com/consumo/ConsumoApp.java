@@ -40,7 +40,7 @@ public final class ConsumoApp extends Application {
             return;
         }
 
-        ThemeManager themeManager = new ThemeManager();
+        ThemeManager themeManager = new ThemeManager(appContext.getPreferencesStore());
         NavigationController navigationController = createNavigationController(themeManager, appContext);
 
         MainLayout root = new MainLayout(navigationController);

@@ -9,6 +9,7 @@ import com.consumo.service.ConsumerService;
 import com.consumo.service.UtilityAssignmentService;
 import com.consumo.service.WaterBillingService;
 import com.consumo.service.WaterRateService;
+import com.consumo.storage.AppPreferencesStore;
 import com.consumo.storage.CsvConsumerRepository;
 import com.consumo.storage.CsvUtilityAssignmentRepository;
 import com.consumo.storage.CsvWaterBillingRepository;
@@ -24,6 +25,7 @@ import java.util.Objects;
 public final class AppContext {
 
     private final StorageConfig storageConfig;
+    private final AppPreferencesStore preferencesStore;
     private final ConsumerRepository consumerRepository;
     private final UtilityAssignmentRepository utilityAssignmentRepository;
     private final WaterRateRepository waterRateRepository;
@@ -36,6 +38,7 @@ public final class AppContext {
 
     private AppContext(StorageConfig storageConfig) {
         this.storageConfig = Objects.requireNonNull(storageConfig, "StorageConfig must not be null.");
+        this.preferencesStore = new AppPreferencesStore(storageConfig);
 
         StorageInitializer initializer = new StorageInitializer(storageConfig);
         initializer.initialize();
@@ -80,6 +83,10 @@ public final class AppContext {
 
     public StorageConfig getStorageConfig() {
         return storageConfig;
+    }
+
+    public AppPreferencesStore getPreferencesStore() {
+        return preferencesStore;
     }
 
     public ConsumerRepository getConsumerRepository() {
