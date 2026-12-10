@@ -35,10 +35,20 @@ public final class StorageInitializer {
 
         ensureCsvFile(config.getConsumersFile(), CsvConsumerRepository.HEADER);
         ensureCsvFile(config.getConsumerUtilitiesFile(), CsvUtilityAssignmentRepository.HEADER);
+        ensureCsvFile(config.getWaterRatesFile(), CsvWaterRateRepository.HEADER);
+        ensureCsvFile(config.getWaterBillsFile(), CsvWaterBillingRepository.BILLS_HEADER);
+        ensureCsvFile(config.getWaterBillStatementsFile(), CsvWaterBillingRepository.STATEMENTS_HEADER);
+        ensureCsvFile(config.getWaterBillChargesFile(), CsvWaterBillingRepository.CHARGES_HEADER);
 
         // Validate existing files immediately on startup so corruption is caught early.
         CsvConsumerRepository.loadAndValidateFile(config.getConsumersFile());
         CsvUtilityAssignmentRepository.loadAndValidateFile(config.getConsumerUtilitiesFile());
+        CsvWaterRateRepository.loadAndValidateFile(config.getWaterRatesFile());
+        CsvWaterBillingRepository.loadAndValidateFiles(
+                config.getWaterBillsFile(),
+                config.getWaterBillStatementsFile(),
+                config.getWaterBillChargesFile()
+        );
     }
 
     private void ensureCsvFile(Path file, List<String> header) {

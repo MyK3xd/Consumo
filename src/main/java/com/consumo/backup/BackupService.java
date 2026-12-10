@@ -4,6 +4,8 @@ import com.consumo.model.Consumer;
 import com.consumo.model.UtilityAssignment;
 import com.consumo.storage.CsvConsumerRepository;
 import com.consumo.storage.CsvUtilityAssignmentRepository;
+import com.consumo.storage.CsvWaterBillingRepository;
+import com.consumo.storage.CsvWaterRateRepository;
 import com.consumo.storage.StorageConfig;
 import com.consumo.storage.StorageException;
 
@@ -51,7 +53,11 @@ public final class BackupService {
 
     private static final List<String> REQUIRED_DATA_FILES = List.of(
             StorageConfig.CONSUMERS_FILE_NAME,
-            StorageConfig.CONSUMER_UTILITIES_FILE_NAME
+            StorageConfig.CONSUMER_UTILITIES_FILE_NAME,
+            StorageConfig.WATER_RATES_FILE_NAME,
+            StorageConfig.WATER_BILLS_FILE_NAME,
+            StorageConfig.WATER_BILL_STATEMENTS_FILE_NAME,
+            StorageConfig.WATER_BILL_CHARGES_FILE_NAME
     );
 
     private final StorageConfig storageConfig;
@@ -198,6 +204,10 @@ public final class BackupService {
 
         Path consumersFile = backupDir.resolve(StorageConfig.CONSUMERS_FILE_NAME);
         Path utilitiesFile = backupDir.resolve(StorageConfig.CONSUMER_UTILITIES_FILE_NAME);
+        Path waterRatesFile = backupDir.resolve(StorageConfig.WATER_RATES_FILE_NAME);
+        Path waterBillsFile = backupDir.resolve(StorageConfig.WATER_BILLS_FILE_NAME);
+        Path waterStatementsFile = backupDir.resolve(StorageConfig.WATER_BILL_STATEMENTS_FILE_NAME);
+        Path waterChargesFile = backupDir.resolve(StorageConfig.WATER_BILL_CHARGES_FILE_NAME);
 
         for (String required : REQUIRED_DATA_FILES) {
             Path candidate = backupDir.resolve(required);
@@ -214,6 +224,8 @@ public final class BackupService {
         try {
             consumers = CsvConsumerRepository.loadAndValidateFile(consumersFile);
             assignments = CsvUtilityAssignmentRepository.loadAndValidateFile(utilitiesFile);
+            CsvWaterRateRepository.loadAndValidateFile(waterRatesFile);
+            CsvWaterBillingRepository.loadAndValidateFiles(waterBillsFile, waterStatementsFile, waterChargesFile);
         } catch (StorageException ex) {
             throw new BackupException("Backup validation failed: " + ex.getMessage(), ex);
         }

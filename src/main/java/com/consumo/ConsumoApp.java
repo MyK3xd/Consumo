@@ -72,9 +72,32 @@ public final class ConsumoApp extends Application {
             });
             return view;
         });
-        controller.registerView(NavDestination.BILL_GENERATION, BillGenerationView::new);
+        controller.registerView(NavDestination.BILL_GENERATION, () -> {
+            BillGenerationView view = new BillGenerationView(
+                    appContext.getWaterRateService(),
+                    appContext.getWaterBillingService(),
+                    themeManager
+            );
+            controller.currentDestinationProperty().addListener((obs, oldDest, newDest) -> {
+                if (newDest == NavDestination.BILL_GENERATION) {
+                    view.refresh();
+                }
+            });
+            return view;
+        });
         controller.registerView(NavDestination.PAYMENTS, PaymentsView::new);
-        controller.registerView(NavDestination.BILLING_HISTORY, BillingHistoryView::new);
+        controller.registerView(NavDestination.BILLING_HISTORY, () -> {
+            BillingHistoryView view = new BillingHistoryView(
+                    appContext.getWaterBillingService(),
+                    themeManager
+            );
+            controller.currentDestinationProperty().addListener((obs, oldDest, newDest) -> {
+                if (newDest == NavDestination.BILLING_HISTORY) {
+                    view.refresh();
+                }
+            });
+            return view;
+        });
         controller.registerView(
                 NavDestination.SETTINGS,
                 () -> new SettingsView(themeManager, appContext.getStorageConfig(), appContext.getBackupService())

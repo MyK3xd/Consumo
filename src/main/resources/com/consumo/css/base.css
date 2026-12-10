@@ -406,6 +406,107 @@
     -fx-background-color: transparent;
 }
 
+.settings-combo .arrow-button {
+    -fx-background-color: transparent;
+}
+
+.settings-combo .arrow {
+    -fx-background-color: -consumo-text-secondary;
+}
+
+.combo-box-popup .list-view {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: -consumo-border-strong;
+    -fx-border-width: 1;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.22), 10, 0.1, 0, 3);
+}
+
+.combo-box-popup .list-view .list-cell {
+    -fx-background-color: -consumo-surface;
+    -fx-text-fill: -consumo-text-primary;
+    -fx-padding: 7 10 7 10;
+}
+
+.combo-box-popup .list-view .list-cell:filled:hover {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-text-fill: -consumo-text-primary;
+}
+
+.combo-box-popup .list-view .list-cell:filled:selected,
+.combo-box-popup .list-view .list-cell:filled:selected:hover {
+    -fx-background-color: -consumo-accent;
+    -fx-text-fill: #FFFFFF;
+}
+
+.date-picker {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: -consumo-border-strong;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.date-picker .text-field {
+    -fx-background-color: transparent;
+    -fx-text-fill: -consumo-text-primary;
+    -fx-prompt-text-fill: -consumo-text-muted;
+}
+
+.date-picker .arrow-button {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-background-radius: 0 5 5 0;
+    -fx-cursor: hand;
+}
+
+.date-picker .arrow-button .arrow {
+    -fx-background-color: -consumo-text-secondary;
+}
+
+.date-picker-popup {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: -consumo-border-strong;
+    -fx-border-width: 1;
+}
+
+.date-picker-popup .month-year-pane {
+    -fx-background-color: -consumo-surface-subtle;
+}
+
+.date-picker-popup .month-year-pane .label {
+    -fx-text-fill: -consumo-text-primary;
+    -fx-font-weight: bold;
+}
+
+.date-picker-popup .spinner .button .left-arrow,
+.date-picker-popup .spinner .button .right-arrow {
+    -fx-background-color: -consumo-text-primary;
+}
+
+.date-picker-popup .calendar-grid {
+    -fx-background-color: -consumo-surface;
+}
+
+.date-picker-popup .day-name-cell {
+    -fx-text-fill: -consumo-text-muted;
+}
+
+.date-picker-popup .day-cell {
+    -fx-background-color: -consumo-surface;
+    -fx-text-fill: -consumo-text-primary;
+}
+
+.date-picker-popup .day-cell:hover {
+    -fx-background-color: -consumo-surface-subtle;
+}
+
+.date-picker-popup .selected,
+.date-picker-popup .selected:hover {
+    -fx-background-color: -consumo-accent;
+    -fx-text-fill: #FFFFFF;
+}
+
 .settings-status-success {
     -fx-background-color: -consumo-badge-bg;
     -fx-text-fill: -consumo-badge-text;
@@ -644,7 +745,29 @@
 }
 
 .consumo-dialog .button-bar .button {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-border-color: -consumo-border-strong;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-text-fill: -consumo-text-primary;
+    -fx-padding: 6 14 6 14;
     -fx-cursor: hand;
+}
+
+.consumo-dialog .button-bar .button:hover {
+    -fx-border-color: -consumo-accent;
+}
+
+.consumo-dialog .button-bar .button.settings-button-primary {
+    -fx-background-color: -consumo-accent;
+    -fx-border-color: -consumo-accent;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+}
+
+.consumo-dialog .button-bar .button.settings-button-primary:hover {
+    -fx-background-color: -consumo-accent-hover;
 }
 
 .form-label {
@@ -683,6 +806,36 @@
     -fx-border-radius: 6;
     -fx-background-radius: 6;
     -fx-padding: 8 10 8 10;
+}
+
+.metric-box {
+    -fx-background-color: -consumo-surface-subtle;
+    -fx-border-color: -consumo-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 10 12 10 12;
+}
+
+.metric-value {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-text-primary;
+}
+
+.statement-slip {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: -consumo-border-strong;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 18 20 18 20;
+}
+
+.statement-total {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -consumo-accent;
 }
 
 /* ==========================================================================
