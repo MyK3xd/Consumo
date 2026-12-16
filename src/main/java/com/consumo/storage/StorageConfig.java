@@ -29,6 +29,7 @@ public final class StorageConfig {
     public static final String WATER_BILLS_FILE_NAME = "water_bills.csv";
     public static final String WATER_BILL_STATEMENTS_FILE_NAME = "water_bill_statements.csv";
     public static final String WATER_BILL_CHARGES_FILE_NAME = "water_bill_charges.csv";
+    public static final String WATER_READING_CORRECTIONS_FILE_NAME = "water_reading_corrections.csv";
     public static final String SETTINGS_FILE_NAME = "settings.properties";
 
     public static final String PROP_HOME = "consumo.home";
@@ -113,6 +114,10 @@ public final class StorageConfig {
 
     public Path getWaterBillChargesFile() {
         return dataDirectory.resolve(WATER_BILL_CHARGES_FILE_NAME);
+    }
+
+    public Path getWaterReadingCorrectionsFile() {
+        return dataDirectory.resolve(WATER_READING_CORRECTIONS_FILE_NAME);
     }
 
     public Path getSettingsFile() {

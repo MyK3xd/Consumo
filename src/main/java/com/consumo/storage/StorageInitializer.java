@@ -39,6 +39,7 @@ public final class StorageInitializer {
         ensureCsvFile(config.getWaterBillsFile(), CsvWaterBillingRepository.BILLS_HEADER);
         ensureCsvFile(config.getWaterBillStatementsFile(), CsvWaterBillingRepository.STATEMENTS_HEADER);
         ensureCsvFile(config.getWaterBillChargesFile(), CsvWaterBillingRepository.CHARGES_HEADER);
+        ensureCsvFile(config.getWaterReadingCorrectionsFile(), CsvWaterReadingCorrectionRepository.HEADER);
 
         // Validate existing files immediately on startup so corruption is caught early.
         CsvConsumerRepository.loadAndValidateFile(config.getConsumersFile());
@@ -49,6 +50,7 @@ public final class StorageInitializer {
                 config.getWaterBillStatementsFile(),
                 config.getWaterBillChargesFile()
         );
+        CsvWaterReadingCorrectionRepository.loadAndValidateFile(config.getWaterReadingCorrectionsFile());
     }
 
     private void ensureCsvFile(Path file, List<String> header) {

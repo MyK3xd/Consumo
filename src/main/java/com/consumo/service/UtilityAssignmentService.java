@@ -123,4 +123,19 @@ public final class UtilityAssignmentService {
     public List<UtilityAssignment> getActiveAssignmentsForConsumer(String consumerId) {
         return assignmentRepository.findActiveByConsumerId(consumerId);
     }
+
+    /**
+     * Loads all active utility assignments once and groups them by {@code consumerId}
+     * to avoid repeated N+1 repository queries during UI list refreshes.
+     */
+    public java.util.Map<String, List<UtilityAssignment>> getActiveAssignmentsGroupedByConsumer() {
+        java.util.Map<String, List<UtilityAssignment>> grouped = new java.util.LinkedHashMap<>();
+        for (UtilityAssignment assignment : assignmentRepository.findAll()) {
+            if (assignment.isActive()) {
+                grouped.computeIfAbsent(assignment.consumerId(), k -> new java.util.ArrayList<>())
+                        .add(assignment);
+            }
+        }
+        return grouped;
+    }
 }

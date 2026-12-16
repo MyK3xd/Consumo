@@ -149,6 +149,7 @@ class BillingHistoryAndBackupTest {
         assertTrue(Files.isRegularFile(backup1.directory().resolve(StorageConfig.WATER_BILLS_FILE_NAME)));
         assertTrue(Files.isRegularFile(backup1.directory().resolve(StorageConfig.WATER_BILL_STATEMENTS_FILE_NAME)));
         assertTrue(Files.isRegularFile(backup1.directory().resolve(StorageConfig.WATER_BILL_CHARGES_FILE_NAME)));
+        assertTrue(Files.isRegularFile(backup1.directory().resolve(StorageConfig.WATER_READING_CORRECTIONS_FILE_NAME)));
 
         // Mutate state after Backup #1: update rate to ₱65 and finalize Bill #2
         context.getWaterRateService().updateDefaultRate(new BigDecimal("65.00"), LocalDate.of(2026, 12, 1), "Dec increase");
@@ -171,7 +172,7 @@ class BillingHistoryAndBackupTest {
 
         // Restore Backup #1 -> must create safety backup and restore exact Bill #1 history + ₱55 rate
         RestoreResult restoreResult = context.getBackupService().restoreBackup(backup1.directory());
-        assertEquals(6, restoreResult.restoredFileCount());
+        assertEquals(7, restoreResult.restoredFileCount());
         assertTrue(Files.isDirectory(restoreResult.safetyBackupDirectory()));
 
         assertEquals(1, context.getWaterBillingService().getAllFinalizedBills().size());
@@ -190,7 +191,8 @@ class BillingHistoryAndBackupTest {
                 StorageConfig.WATER_RATES_FILE_NAME,
                 StorageConfig.WATER_BILLS_FILE_NAME,
                 StorageConfig.WATER_BILL_STATEMENTS_FILE_NAME,
-                StorageConfig.WATER_BILL_CHARGES_FILE_NAME
+                StorageConfig.WATER_BILL_CHARGES_FILE_NAME,
+                StorageConfig.WATER_READING_CORRECTIONS_FILE_NAME
         )) {
             Files.copy(backup1.directory().resolve(name), corruptedBackup.resolve(name));
         }

@@ -271,7 +271,18 @@
     -fx-background-radius: 8;
     -fx-padding: 22 24 24 24;
     -fx-spacing: 18;
-    -fx-max-width: 780;
+    -fx-max-width: infinity;
+}
+
+.billing-section {
+    -fx-background-color: -consumo-surface;
+    -fx-border-color: -consumo-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 20 22 22 22;
+    -fx-spacing: 14;
+    -fx-max-width: infinity;
 }
 
 .settings-section-title {

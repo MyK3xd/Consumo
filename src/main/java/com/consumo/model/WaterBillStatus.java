@@ -5,5 +5,7 @@ package com.consumo.model;
  */
 public enum WaterBillStatus {
     PREVIEW,
-    FINALIZED
+    DRAFT,
+    FINALIZED,
+    CANCELLED
 }

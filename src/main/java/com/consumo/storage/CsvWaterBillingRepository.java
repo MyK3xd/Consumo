@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -89,31 +90,42 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
     private final Path billsFile;
     private final Path statementsFile;
     private final Path chargesFile;
+    private final BiConsumer<Path, String> fileWriter;
+    private final MultiFileTransaction internalTransaction;
 
+    private List<WaterBillingCycle> cachedCycles = List.of();
     private int highestBillSeq;
     private int highestStatementSeq;
     private int highestChargeSeq;
-    private int highestAllocRowSeq;
 
     public CsvWaterBillingRepository(StorageConfig config) {
+        this(config, CsvFileSupport::writeAtomically);
+    }
+
+    CsvWaterBillingRepository(StorageConfig config, BiConsumer<Path, String> fileWriter) {
         Objects.requireNonNull(config, "StorageConfig must not be null.");
         this.billsFile = config.getWaterBillsFile();
         this.statementsFile = config.getWaterBillStatementsFile();
         this.chargesFile = config.getWaterBillChargesFile();
+        this.fileWriter = Objects.requireNonNull(fileWriter, "File writer must not be null.");
+        this.internalTransaction = new MultiFileTransaction(
+                List.of(billsFile, statementsFile, chargesFile),
+                this::reload
+        );
         reload();
     }
 
     public synchronized void reload() {
         LoadedWaterData data = loadAndValidateInternal(billsFile, statementsFile, chargesFile);
+        cachedCycles = List.copyOf(data.cycles());
         highestBillSeq = Math.max(highestBillSeq, data.maxBillSeq());
         highestStatementSeq = Math.max(highestStatementSeq, data.maxStatementSeq());
         highestChargeSeq = Math.max(highestChargeSeq, data.maxChargeSeq());
-        highestAllocRowSeq = Math.max(highestAllocRowSeq, data.maxAllocRowSeq());
     }
 
     @Override
     public synchronized List<WaterBillingCycle> findAll() {
-        return List.copyOf(loadAndValidateInternal(billsFile, statementsFile, chargesFile).cycles());
+        return cachedCycles;
     }
 
     @Override
@@ -122,31 +134,28 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
             return Optional.empty();
         }
         String normalized = billId.trim();
-        return loadAndValidateInternal(billsFile, statementsFile, chargesFile).cycles().stream()
+        return cachedCycles.stream()
                 .filter(c -> c.billId().equals(normalized))
                 .findFirst();
     }
 
     @Override
     public synchronized String nextBillId() {
-        LoadedWaterData data = loadAndValidateInternal(billsFile, statementsFile, chargesFile);
-        int next = Math.max(highestBillSeq, data.maxBillSeq()) + 1;
+        int next = highestBillSeq + 1;
         highestBillSeq = next;
         return String.format("WB%03d", next);
     }
 
     @Override
     public synchronized String nextStatementId() {
-        LoadedWaterData data = loadAndValidateInternal(billsFile, statementsFile, chargesFile);
-        int next = Math.max(highestStatementSeq, data.maxStatementSeq()) + 1;
+        int next = highestStatementSeq + 1;
         highestStatementSeq = next;
         return String.format("WS%03d", next);
     }
 
     @Override
     public synchronized String nextChargeId() {
-        LoadedWaterData data = loadAndValidateInternal(billsFile, statementsFile, chargesFile);
-        int next = Math.max(highestChargeSeq, data.maxChargeSeq()) + 1;
+        int next = highestChargeSeq + 1;
         highestChargeSeq = next;
         return String.format("AC%03d", next);
     }
@@ -156,9 +165,8 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
         Objects.requireNonNull(cycle, "WaterBillingCycle must not be null.");
         int billNum = parseSeq(cycle.billId(), BILL_ID_PATTERN, "WB001", StorageConfig.WATER_BILLS_FILE_NAME, -1);
 
-        LoadedWaterData existing = loadAndValidateInternal(billsFile, statementsFile, chargesFile);
         Map<String, WaterBillingCycle> byId = new LinkedHashMap<>();
-        for (WaterBillingCycle item : existing.cycles()) {
+        for (WaterBillingCycle item : cachedCycles) {
             byId.put(item.billId(), item);
         }
         WaterBillingCycle existingRecord = byId.get(cycle.billId());
@@ -170,8 +178,9 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
         }
         byId.put(cycle.billId(), cycle);
 
-        List<WaterBillingCycle> allCycles = new ArrayList<>(byId.values());
+        List<WaterBillingCycle> allCycles = List.copyOf(byId.values());
         writeAll(allCycles);
+        cachedCycles = allCycles;
 
         highestBillSeq = Math.max(highestBillSeq, billNum);
         for (HouseholdWaterStatement s : cycle.householdStatements()) {
@@ -266,10 +275,16 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
             }
         }
 
-        highestAllocRowSeq = Math.max(highestAllocRowSeq, allocRowCounter - 1);
-        CsvFileSupport.writeAtomically(billsFile, CsvCodec.formatDocument(BILLS_HEADER, billRows));
-        CsvFileSupport.writeAtomically(statementsFile, CsvCodec.formatDocument(STATEMENTS_HEADER, statementRows));
-        CsvFileSupport.writeAtomically(chargesFile, CsvCodec.formatDocument(CHARGES_HEADER, chargeRows));
+        String billsDoc = CsvCodec.formatDocument(BILLS_HEADER, billRows);
+        String statementsDoc = CsvCodec.formatDocument(STATEMENTS_HEADER, statementRows);
+        String chargesDoc = CsvCodec.formatDocument(CHARGES_HEADER, chargeRows);
+
+        internalTransaction.execute(() -> {
+            fileWriter.accept(billsFile, billsDoc);
+            fileWriter.accept(statementsFile, statementsDoc);
+            fileWriter.accept(chargesFile, chargesDoc);
+            return null;
+        });
     }
 
     private static LoadedWaterData loadAndValidateInternal(
@@ -284,7 +299,6 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
         int maxBillSeq = 0;
         int maxStatementSeq = 0;
         int maxChargeSeq = 0;
-        int maxAllocRowSeq = 0;
 
         record RawBillHeader(
                 String billId,
@@ -380,7 +394,7 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
             String fileName = chargesFile.getFileName().toString();
 
             String allocRowId = row.get(0).trim();
-            maxAllocRowSeq = Math.max(maxAllocRowSeq, parseSeq(allocRowId, ALLOC_ROW_ID_PATTERN, "CA0001", fileName, rec));
+            parseSeq(allocRowId, ALLOC_ROW_ID_PATTERN, "CA0001", fileName, rec);
             if (!seenAllocRowIds.add(allocRowId)) {
                 throw new StorageException("Duplicate allocation_row_id '" + allocRowId + "' in " + fileName + " at record " + rec + ".");
             }
@@ -515,7 +529,7 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
             ));
         }
 
-        return new LoadedWaterData(cycles, maxBillSeq, maxStatementSeq, maxChargeSeq, maxAllocRowSeq);
+        return new LoadedWaterData(cycles, maxBillSeq, maxStatementSeq, maxChargeSeq);
     }
 
     private static int parseSeq(String id, Pattern pattern, String example, String fileName, int rec) {
@@ -551,8 +565,7 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
             List<WaterBillingCycle> cycles,
             int maxBillSeq,
             int maxStatementSeq,
-            int maxChargeSeq,
-            int maxAllocRowSeq
+            int maxChargeSeq
     ) {
     }
 }

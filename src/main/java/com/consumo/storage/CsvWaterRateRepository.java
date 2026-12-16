@@ -30,6 +30,7 @@ public final class CsvWaterRateRepository implements WaterRateRepository {
     private static final Pattern ID_PATTERN = Pattern.compile("^WR(\\d+)$");
 
     private final Path csvFile;
+    private List<WaterRateEntry> cachedRates = List.of();
     private int highestIssuedSequence;
 
     public CsvWaterRateRepository(StorageConfig config) {
@@ -44,18 +45,18 @@ public final class CsvWaterRateRepository implements WaterRateRepository {
 
     public synchronized void reload() {
         List<WaterRateEntry> loaded = loadAndValidateFile(csvFile);
+        this.cachedRates = List.copyOf(loaded);
         this.highestIssuedSequence = Math.max(this.highestIssuedSequence, maxSequenceIn(loaded));
     }
 
     @Override
     public synchronized List<WaterRateEntry> findAll() {
-        return List.copyOf(loadAndValidateFile(csvFile));
+        return cachedRates;
     }
 
     @Override
     public synchronized WaterRateEntry getCurrentDefaultRate() {
-        List<WaterRateEntry> all = loadAndValidateFile(csvFile);
-        if (all.isEmpty()) {
+        if (cachedRates.isEmpty()) {
             WaterRateEntry initial = new WaterRateEntry(
                     nextId(),
                     WaterRateEntry.INITIAL_DEFAULT_RATE,
@@ -64,13 +65,12 @@ public final class CsvWaterRateRepository implements WaterRateRepository {
             );
             return save(initial);
         }
-        return all.get(all.size() - 1);
+        return cachedRates.get(cachedRates.size() - 1);
     }
 
     @Override
     public synchronized String nextId() {
-        List<WaterRateEntry> existing = loadAndValidateFile(csvFile);
-        int fileMax = maxSequenceIn(existing);
+        int fileMax = maxSequenceIn(cachedRates);
         int nextSequence = Math.max(highestIssuedSequence, fileMax) + 1;
         highestIssuedSequence = nextSequence;
         return String.format("WR%03d", nextSequence);
@@ -81,7 +81,7 @@ public final class CsvWaterRateRepository implements WaterRateRepository {
         Objects.requireNonNull(entry, "WaterRateEntry must not be null.");
         int numericId = parseNumericId(entry.id(), StorageConfig.WATER_RATES_FILE_NAME, -1);
 
-        List<WaterRateEntry> existing = new ArrayList<>(loadAndValidateFile(csvFile));
+        List<WaterRateEntry> existing = new ArrayList<>(cachedRates);
         boolean replaced = false;
         for (int i = 0; i < existing.size(); i++) {
             if (existing.get(i).id().equals(entry.id())) {
@@ -94,7 +94,9 @@ public final class CsvWaterRateRepository implements WaterRateRepository {
             existing.add(entry);
         }
 
-        writeAll(existing);
+        List<WaterRateEntry> updated = List.copyOf(existing);
+        writeAll(updated);
+        cachedRates = updated;
         highestIssuedSequence = Math.max(highestIssuedSequence, numericId);
         return entry;
     }

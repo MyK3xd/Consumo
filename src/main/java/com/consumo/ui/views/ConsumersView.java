@@ -86,10 +86,12 @@ public final class ConsumersView extends VBox {
     public void refresh() {
         try {
             List<Consumer> consumers = consumerService.searchConsumers(searchField.getText(), activeFilter);
+            java.util.Map<String, List<UtilityAssignment>> activeByConsumer =
+                    utilityAssignmentService.getActiveAssignmentsGroupedByConsumer();
             List<ConsumerRow> rows = consumers.stream()
                     .map(consumer -> new ConsumerRow(
                             consumer,
-                            utilityAssignmentService.getActiveAssignmentsForConsumer(consumer.id()).stream()
+                            activeByConsumer.getOrDefault(consumer.id(), List.of()).stream()
                                     .sorted(Comparator.comparing(a -> a.utilityType().ordinal()))
                                     .toList()
                     ))

@@ -7,7 +7,7 @@ public enum NavDestination {
     OVERVIEW("Overview", "Household utility billing workspace summary"),
     CONSUMERS("Consumers", "Register and manage household consumers and utility assignments"),
     BILL_GENERATION("Bill Generation", "Prepare and review shared water billing periods"),
-    PAYMENTS("Payments", "Record and track tenant utility payments"),
+    PAYMENTS("Payments", "Record and track consumer utility payments"),
     BILLING_HISTORY("Billing History", "Review archived billing periods and past statements"),
     SETTINGS("Settings", "Customize application appearance and preferences");
 

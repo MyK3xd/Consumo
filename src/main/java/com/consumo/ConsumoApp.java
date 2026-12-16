@@ -14,6 +14,8 @@ import com.consumo.ui.views.SettingsView;
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
 
 /**
@@ -49,10 +51,20 @@ public final class ConsumoApp extends Application {
         Scene scene = new Scene(root, INITIAL_WIDTH, INITIAL_HEIGHT);
         themeManager.attachScene(scene);
 
+        // Allow toggling borderless fullscreen anytime with F11
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.F11) {
+                primaryStage.setFullScreen(!primaryStage.isFullScreen());
+                event.consume();
+            }
+        });
+
         primaryStage.setTitle("Consumo");
         primaryStage.setMinWidth(MIN_WIDTH);
         primaryStage.setMinHeight(MIN_HEIGHT);
+        primaryStage.setFullScreenExitHint("Press F11 or Esc to exit borderless full screen");
         primaryStage.setScene(scene);
+        primaryStage.setMaximized(true);
         primaryStage.show();
     }
 
@@ -100,7 +112,12 @@ public final class ConsumoApp extends Application {
         });
         controller.registerView(
                 NavDestination.SETTINGS,
-                () -> new SettingsView(themeManager, appContext.getStorageConfig(), appContext.getBackupService())
+                () -> new SettingsView(
+                        themeManager,
+                        appContext.getStorageConfig(),
+                        appContext.getBackupService(),
+                        appContext.getAppSettingsService()
+                )
         );
         return controller;
     }

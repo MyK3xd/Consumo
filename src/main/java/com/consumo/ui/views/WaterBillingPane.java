@@ -2,12 +2,16 @@ package com.consumo.ui.views;
 
 import com.consumo.model.AdditionalChargeInput;
 import com.consumo.model.AllocationMethod;
+import com.consumo.model.CarriedForwardReadings;
+import com.consumo.model.CarriedReading;
 import com.consumo.model.Consumer;
 import com.consumo.model.HouseholdWaterStatement;
+import com.consumo.model.MeterReadingCorrectionInput;
 import com.consumo.model.ProviderWaterBill;
 import com.consumo.model.SubmeterReadingInput;
 import com.consumo.model.WaterBillingCycle;
 import com.consumo.service.ValidationException;
+import com.consumo.service.WaterBillingFormState;
 import com.consumo.service.WaterBillingRequest;
 import com.consumo.service.WaterBillingService;
 import com.consumo.service.WaterRateService;
@@ -21,6 +25,8 @@ import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -33,10 +39,12 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Water Billing workspace displayed under Bill Generation -> Water Billing.
@@ -56,9 +64,16 @@ final class WaterBillingPane extends ScrollPane {
 
     private final TextField mainPrevField = new TextField();
     private final TextField mainCurrField = new TextField();
+    private final Label mainCorrectionPrompt = new Label();
+    private final TextField mainCorrectionReasonField = new TextField();
+    private final HBox mainCorrectionRow = new HBox(10);
+    private final Label carryForwardInfoLabel = new Label();
 
     private final VBox submetersContainer = new VBox(8);
     private final List<SubmeterRowControls> submeterControls = new ArrayList<>();
+
+    private CarriedForwardReadings activeCarryForward = CarriedForwardReadings.disabled();
+    private BigDecimal autoFilledMainReading = null;
 
     private final TextField basicChargesField = new TextField("0.00");
     private final TextField envChargesField = new TextField("0.00");
@@ -66,11 +81,11 @@ final class WaterBillingPane extends ScrollPane {
     private final TextField providerSubtotalField = new TextField("0.00");
 
     private final CheckBox allocateEnvCheck = new CheckBox("Allocate Environmental Charges to selected households (Consumption-based)");
-    private final HBox envParticipantsBox = new HBox(14);
+    private final FlowPane envParticipantsBox = new FlowPane(14, 8);
     private final List<CheckBox> envParticipantChecks = new ArrayList<>();
 
     private final VBox customChargesListBox = new VBox(6);
-    private final List<AdditionalChargeInput> customCharges = new ArrayList<>();
+    private final WaterBillingFormState formState = new WaterBillingFormState();
 
     private final Label feedbackLabel = new Label();
     private final VBox previewCard = new VBox(12);
@@ -95,8 +110,8 @@ final class WaterBillingPane extends ScrollPane {
         feedbackLabel.setVisible(false);
         feedbackLabel.setManaged(false);
 
-        previewCard.getStyleClass().add("settings-section");
-        previewCard.setMaxWidth(920);
+        previewCard.getStyleClass().add("billing-section");
+        previewCard.setMaxWidth(Double.MAX_VALUE);
         previewCard.setVisible(false);
         previewCard.setManaged(false);
 
@@ -110,8 +125,9 @@ final class WaterBillingPane extends ScrollPane {
                 previewCard,
                 buildFinalizedBillsCard()
         );
-        container.setPadding(new Insets(4, 4, 24, 0));
+        container.setPadding(new Insets(4, 12, 24, 0));
         container.setFillWidth(true);
+        container.setMaxWidth(Double.MAX_VALUE);
 
         setContent(container);
         refresh();
@@ -119,7 +135,9 @@ final class WaterBillingPane extends ScrollPane {
 
     void refresh() {
         updateDefaultRateDisplay();
-        reloadEligibleConsumers();
+        activeCarryForward = waterBillingService.resolveCarriedForwardReadings();
+        applyMainMeterCarryForward(false);
+        reloadEligibleConsumers(false);
         refreshFinalizedBillsList();
     }
 
@@ -143,13 +161,18 @@ final class WaterBillingPane extends ScrollPane {
 
         periodField.getStyleClass().add("form-input");
         periodField.setPromptText("e.g., 2026-12");
+        periodField.setMaxWidth(Double.MAX_VALUE);
 
         rateOverrideField.getStyleClass().add("form-input");
         rateOverrideField.setPromptText("Optional (leave blank for default)");
+        rateOverrideField.setMaxWidth(Double.MAX_VALUE);
 
-        GridPane grid = new GridPane();
-        grid.setHgap(14);
-        grid.setVgap(10);
+        prevDatePicker.setMaxWidth(Double.MAX_VALUE);
+        prevDatePicker.setEditable(false);
+        currDatePicker.setMaxWidth(Double.MAX_VALUE);
+        currDatePicker.setEditable(false);
+
+        GridPane grid = buildResponsiveFourColumnGrid();
         grid.add(formLabel("Billing Period *"), 0, 0);
         grid.add(periodField, 1, 0);
         grid.add(formLabel("Cycle Rate Override (₱/m³)"), 2, 0);
@@ -161,10 +184,11 @@ final class WaterBillingPane extends ScrollPane {
 
         Label note = new Label("Main meter and all household submeters share the same reading dates for each billing cycle.");
         note.getStyleClass().add("form-helper");
+        note.setWrapText(true);
 
         VBox card = new VBox(12, title, rateBar, grid, note);
-        card.getStyleClass().add("settings-section");
-        card.setMaxWidth(920);
+        card.getStyleClass().add("billing-section");
+        card.setMaxWidth(Double.MAX_VALUE);
         return card;
     }
 
@@ -173,23 +197,58 @@ final class WaterBillingPane extends ScrollPane {
         title.getStyleClass().add("settings-section-title");
 
         mainPrevField.getStyleClass().add("form-input");
-        mainPrevField.setPromptText("Previous (m³)");
+        mainPrevField.setPromptText("Enter previous reading");
+        mainPrevField.setMaxWidth(Double.MAX_VALUE);
         mainCurrField.getStyleClass().add("form-input");
-        mainCurrField.setPromptText("Current (m³)");
+        mainCurrField.setPromptText("Enter current reading");
+        mainCurrField.setMaxWidth(Double.MAX_VALUE);
+
+        carryForwardInfoLabel.getStyleClass().add("settings-status-success");
+        carryForwardInfoLabel.setWrapText(true);
+        carryForwardInfoLabel.setVisible(false);
+        carryForwardInfoLabel.setManaged(false);
+
+        mainCorrectionPrompt.getStyleClass().add("form-helper");
+        mainCorrectionReasonField.getStyleClass().add("form-input");
+        mainCorrectionReasonField.setPromptText("Reason for correcting auto-filled main meter previous reading *");
+        mainCorrectionReasonField.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(mainCorrectionReasonField, Priority.ALWAYS);
+
+        mainCorrectionRow.getChildren().setAll(mainCorrectionPrompt, mainCorrectionReasonField);
+        mainCorrectionRow.setAlignment(Pos.CENTER_LEFT);
+        mainCorrectionRow.setVisible(false);
+        mainCorrectionRow.setManaged(false);
+
+        mainPrevField.textProperty().addListener((obs, oldVal, newVal) -> updateMainCorrectionVisibility());
+
+        VBox mainPrevBox = labeledMeterInput("Previous Reading (m³)", mainPrevField);
+        VBox mainCurrBox = labeledMeterInput("Current Reading (m³)", mainCurrField);
 
         GridPane mainGrid = new GridPane();
         mainGrid.setHgap(12);
         mainGrid.setVgap(8);
+        mainGrid.setMaxWidth(Double.MAX_VALUE);
+        ColumnConstraints meterLabelCol = new ColumnConstraints();
+        meterLabelCol.setMinWidth(175);
+        meterLabelCol.setPrefWidth(210);
+        ColumnConstraints prevCol = new ColumnConstraints();
+        prevCol.setHgrow(Priority.ALWAYS);
+        prevCol.setFillWidth(true);
+        ColumnConstraints currCol = new ColumnConstraints();
+        currCol.setHgrow(Priority.ALWAYS);
+        currCol.setFillWidth(true);
+        mainGrid.getColumnConstraints().addAll(meterLabelCol, prevCol, currCol);
+
         mainGrid.add(formLabel("Main Meter (Laguna Water)"), 0, 0);
-        mainGrid.add(mainPrevField, 1, 0);
-        mainGrid.add(mainCurrField, 2, 0);
+        mainGrid.add(mainPrevBox, 1, 0);
+        mainGrid.add(mainCurrBox, 2, 0);
 
         Label subHeading = new Label("HOUSEHOLD SUBMETERS (OWNER EXCLUDED FROM TENANT BILLING)");
         subHeading.getStyleClass().add("settings-group-label");
 
-        VBox card = new VBox(12, title, mainGrid, subHeading, submetersContainer);
-        card.getStyleClass().add("settings-section");
-        card.setMaxWidth(920);
+        VBox card = new VBox(12, title, carryForwardInfoLabel, mainGrid, mainCorrectionRow, subHeading, submetersContainer);
+        card.getStyleClass().add("billing-section");
+        card.setMaxWidth(Double.MAX_VALUE);
         return card;
     }
 
@@ -205,13 +264,15 @@ final class WaterBillingPane extends ScrollPane {
         desc.setWrapText(true);
 
         basicChargesField.getStyleClass().add("form-input");
+        basicChargesField.setMaxWidth(Double.MAX_VALUE);
         envChargesField.getStyleClass().add("form-input");
+        envChargesField.setMaxWidth(Double.MAX_VALUE);
         scDiscountField.getStyleClass().add("form-input");
+        scDiscountField.setMaxWidth(Double.MAX_VALUE);
         providerSubtotalField.getStyleClass().add("form-input");
+        providerSubtotalField.setMaxWidth(Double.MAX_VALUE);
 
-        GridPane grid = new GridPane();
-        grid.setHgap(14);
-        grid.setVgap(10);
+        GridPane grid = buildResponsiveFourColumnGrid();
         grid.add(formLabel("Basic Charges (₱)"), 0, 0);
         grid.add(basicChargesField, 1, 0);
         grid.add(formLabel("Environmental Charges (₱)"), 2, 0);
@@ -222,8 +283,8 @@ final class WaterBillingPane extends ScrollPane {
         grid.add(providerSubtotalField, 3, 1);
 
         VBox card = new VBox(12, title, desc, grid);
-        card.getStyleClass().add("settings-section");
-        card.setMaxWidth(920);
+        card.getStyleClass().add("billing-section");
+        card.setMaxWidth(Double.MAX_VALUE);
         return card;
     }
 
@@ -232,7 +293,7 @@ final class WaterBillingPane extends ScrollPane {
         title.getStyleClass().add("settings-section-title");
 
         allocateEnvCheck.getStyleClass().add("form-checkbox");
-        envParticipantsBox.setAlignment(Pos.CENTER_LEFT);
+        allocateEnvCheck.setWrapText(true);
         envParticipantsBox.setPadding(new Insets(0, 0, 0, 22));
         envParticipantsBox.disableProperty().bind(allocateEnvCheck.selectedProperty().not());
 
@@ -247,7 +308,7 @@ final class WaterBillingPane extends ScrollPane {
                     ownerWindow(), themeManager, eligibleConsumers
             );
             if (added.isPresent()) {
-                customCharges.add(added.get());
+                formState.addCustomCharge(added.get());
                 renderCustomChargesList();
             }
         });
@@ -258,8 +319,8 @@ final class WaterBillingPane extends ScrollPane {
         renderCustomChargesList();
 
         VBox card = new VBox(12, title, allocateEnvCheck, envParticipantsBox, customHeader, customChargesListBox);
-        card.getStyleClass().add("settings-section");
-        card.setMaxWidth(920);
+        card.getStyleClass().add("billing-section");
+        card.setMaxWidth(Double.MAX_VALUE);
         return card;
     }
 
@@ -290,18 +351,86 @@ final class WaterBillingPane extends ScrollPane {
         desc.setWrapText(true);
 
         VBox card = new VBox(12, title, desc, finalizedBillsBox);
-        card.getStyleClass().add("settings-section");
-        card.setMaxWidth(920);
+        card.getStyleClass().add("billing-section");
+        card.setMaxWidth(Double.MAX_VALUE);
         return card;
     }
 
-    private void reloadEligibleConsumers() {
-        Map<String, String[]> preservedInputs = new LinkedHashMap<>();
+    private void applyMainMeterCarryForward(boolean forceReplace) {
+        if (!activeCarryForward.autoFillEnabled()) {
+            carryForwardInfoLabel.setVisible(false);
+            carryForwardInfoLabel.setManaged(false);
+            if (autoFilledMainReading != null && matchesReadingText(mainPrevField.getText(), autoFilledMainReading)) {
+                mainPrevField.clear();
+            }
+            autoFilledMainReading = null;
+            mainCorrectionReasonField.clear();
+            updateMainCorrectionVisibility();
+            return;
+        }
+
+        if (activeCarryForward.mainMeterReading().isPresent()) {
+            BigDecimal latestMain = activeCarryForward.mainMeterReading().get();
+            carryForwardInfoLabel.setText(
+                    "Auto-fill ON: Previous readings carried forward from " + activeCarryForward.sourceBillId()
+                            + " (" + activeCarryForward.latestReadingDate()
+                            + "). Enter current readings only; editing a carried-forward previous reading requires a reason."
+            );
+            carryForwardInfoLabel.setVisible(true);
+            carryForwardInfoLabel.setManaged(true);
+
+            boolean wasUnedited = mainPrevField.getText() == null || mainPrevField.getText().isBlank()
+                    || (autoFilledMainReading != null && matchesReadingText(mainPrevField.getText(), autoFilledMainReading));
+            autoFilledMainReading = latestMain;
+            if (forceReplace || wasUnedited) {
+                mainPrevField.setText(latestMain.stripTrailingZeros().toPlainString());
+                mainCorrectionReasonField.clear();
+            }
+            updateMainCorrectionVisibility();
+        } else {
+            carryForwardInfoLabel.setText(
+                    "Auto-fill ON: No finalized water billing cycle yet. Enter initial previous and current readings."
+            );
+            carryForwardInfoLabel.setVisible(true);
+            carryForwardInfoLabel.setManaged(true);
+            autoFilledMainReading = null;
+            mainCorrectionReasonField.clear();
+            updateMainCorrectionVisibility();
+        }
+    }
+
+    private void updateMainCorrectionVisibility() {
+        boolean modified = isManuallyModified(mainPrevField.getText(), autoFilledMainReading);
+        if (modified && autoFilledMainReading != null) {
+            mainCorrectionPrompt.setText("Auto-filled: " + autoFilledMainReading.stripTrailingZeros().toPlainString() + " m³ — Correction reason *:");
+            mainCorrectionRow.setVisible(true);
+            mainCorrectionRow.setManaged(true);
+        } else {
+            mainCorrectionRow.setVisible(false);
+            mainCorrectionRow.setManaged(false);
+        }
+    }
+
+    private void reloadEligibleConsumers(boolean forceCarryForwardReplace) {
+        record PreservedInput(String prevText, String currText, String reasonText, BigDecimal prevAutoFilled) {
+        }
+        Map<String, PreservedInput> preservedInputs = new LinkedHashMap<>();
         for (SubmeterRowControls rc : submeterControls) {
-            preservedInputs.put(rc.consumer.id(), new String[]{rc.prevField.getText(), rc.currField.getText()});
+            preservedInputs.put(
+                    rc.consumer.id(),
+                    new PreservedInput(
+                            rc.prevField.getText(),
+                            rc.currField.getText(),
+                            rc.correctionReasonField.getText(),
+                            rc.autoFilledReading
+                    )
+            );
         }
 
         eligibleConsumers = waterBillingService.getEligibleWaterConsumers();
+        List<String> eligibleIds = eligibleConsumers.stream().map(Consumer::id).toList();
+        formState.syncEligibleConsumers(eligibleIds);
+
         submetersContainer.getChildren().clear();
         submeterControls.clear();
         envParticipantsBox.getChildren().clear();
@@ -312,75 +441,166 @@ final class WaterBillingPane extends ScrollPane {
             empty.getStyleClass().add("form-helper");
             empty.setWrapText(true);
             submetersContainer.getChildren().add(empty);
+            renderCustomChargesList();
             return;
         }
 
         for (Consumer consumer : eligibleConsumers) {
+            Optional<CarriedReading> carriedEntry = activeCarryForward.autoFillEnabled()
+                    ? activeCarryForward.carriedReadingForConsumer(consumer.id())
+                    : Optional.empty();
+            Optional<BigDecimal> carriedReading = carriedEntry.map(CarriedReading::reading);
+            String consumerSourceBillId = carriedEntry.map(CarriedReading::sourceBillId).orElse("");
+
             TextField prev = new TextField();
-            prev.setPromptText("Previous (m³)");
+            prev.setPromptText(
+                    activeCarryForward.autoFillEnabled() && carriedReading.isEmpty()
+                            ? "Initial reading required"
+                            : "Enter previous reading"
+            );
             prev.getStyleClass().add("form-input");
-            prev.setPrefWidth(150);
+            prev.setMinWidth(100);
+            prev.setMaxWidth(Double.MAX_VALUE);
 
             TextField curr = new TextField();
-            curr.setPromptText("Current (m³)");
+            curr.setPromptText("Enter current reading");
             curr.getStyleClass().add("form-input");
-            curr.setPrefWidth(150);
+            curr.setMinWidth(100);
+            curr.setMaxWidth(Double.MAX_VALUE);
 
-            String[] existing = preservedInputs.get(consumer.id());
-            if (existing != null) {
-                prev.setText(existing[0]);
-                curr.setText(existing[1]);
+            Label corrPrompt = new Label();
+            corrPrompt.getStyleClass().add("form-helper");
+
+            TextField corrReason = new TextField();
+            corrReason.getStyleClass().add("form-input");
+            corrReason.setPromptText("Reason for correcting auto-filled previous reading *");
+            corrReason.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(corrReason, Priority.ALWAYS);
+
+            HBox corrRow = new HBox(10, corrPrompt, corrReason);
+            corrRow.setAlignment(Pos.CENTER_LEFT);
+            corrRow.setVisible(false);
+            corrRow.setManaged(false);
+
+            BigDecimal autoFilled = carriedReading.orElse(null);
+            PreservedInput existing = preservedInputs.get(consumer.id());
+            if (!forceCarryForwardReplace && existing != null) {
+                curr.setText(existing.currText());
+                boolean wasUnedited = existing.prevText() == null || existing.prevText().isBlank()
+                        || (existing.prevAutoFilled() != null
+                                && matchesReadingText(existing.prevText(), existing.prevAutoFilled()));
+                if (autoFilled != null && wasUnedited) {
+                    prev.setText(autoFilled.stripTrailingZeros().toPlainString());
+                } else if (autoFilled == null && existing.prevAutoFilled() != null
+                        && matchesReadingText(existing.prevText(), existing.prevAutoFilled())) {
+                    // Auto-fill was turned OFF while field still held untouched auto-filled reading
+                    prev.clear();
+                } else {
+                    prev.setText(existing.prevText());
+                    corrReason.setText(existing.reasonText());
+                }
+            } else if (autoFilled != null) {
+                prev.setText(autoFilled.stripTrailingZeros().toPlainString());
             }
+
+            Runnable syncCorrectionRow = () -> {
+                boolean modified = isManuallyModified(prev.getText(), autoFilled);
+                if (modified && autoFilled != null) {
+                    String srcSuffix = consumerSourceBillId.isEmpty() ? "" : " from " + consumerSourceBillId;
+                    corrPrompt.setText("Auto-filled: " + autoFilled.stripTrailingZeros().toPlainString()
+                            + " m³" + srcSuffix + " — Correction reason *:");
+                    corrRow.setVisible(true);
+                    corrRow.setManaged(true);
+                } else {
+                    corrRow.setVisible(false);
+                    corrRow.setManaged(false);
+                }
+            };
+            prev.textProperty().addListener((obs, oldVal, newVal) -> syncCorrectionRow.run());
+            syncCorrectionRow.run();
 
             Label nameLbl = new Label(consumer.id() + " — " + consumer.name());
             nameLbl.getStyleClass().add("details-value");
-            nameLbl.setMinWidth(210);
+            nameLbl.setMinWidth(165);
+            nameLbl.setPrefWidth(200);
 
-            HBox row = new HBox(12, nameLbl, prev, curr);
-            row.setAlignment(Pos.CENTER_LEFT);
-            row.getStyleClass().add("utility-row");
-            submetersContainer.getChildren().add(row);
-            submeterControls.add(new SubmeterRowControls(consumer, prev, curr));
+            VBox prevBox = labeledMeterInput("Previous Reading (m³)", prev);
+            VBox currBox = labeledMeterInput("Current Reading (m³)", curr);
+            HBox.setHgrow(prevBox, Priority.ALWAYS);
+            HBox.setHgrow(currBox, Priority.ALWAYS);
+
+            HBox topRow = new HBox(12, nameLbl, prevBox, currBox);
+            topRow.setAlignment(Pos.CENTER_LEFT);
+            topRow.setMaxWidth(Double.MAX_VALUE);
+
+            VBox meterEntryBox = new VBox(8, topRow, corrRow);
+            meterEntryBox.setMaxWidth(Double.MAX_VALUE);
+            meterEntryBox.getStyleClass().add("utility-row");
+
+            submetersContainer.getChildren().add(meterEntryBox);
+            submeterControls.add(new SubmeterRowControls(
+                    consumer, prev, curr, autoFilled, consumerSourceBillId, corrReason
+            ));
 
             CheckBox envCb = new CheckBox(consumer.name());
-            envCb.setSelected(true);
+            envCb.setSelected(formState.isEnvParticipantSelected(consumer.id()));
             envCb.setUserData(consumer.id());
             envCb.getStyleClass().add("form-checkbox");
+            envCb.selectedProperty().addListener((obs, oldVal, newVal) ->
+                    formState.setEnvParticipantSelected(consumer.id(), newVal));
             envParticipantChecks.add(envCb);
             envParticipantsBox.getChildren().add(envCb);
         }
+
+        // Re-render custom charges to flag any newly ineligible participants (M3)
+        renderCustomChargesList();
     }
 
     private void renderCustomChargesList() {
         customChargesListBox.getChildren().clear();
-        if (customCharges.isEmpty()) {
+        List<AdditionalChargeInput> charges = formState.getCustomCharges();
+        if (charges.isEmpty()) {
             Label none = new Label("No additional custom charges added.");
             none.getStyleClass().add("form-helper");
             customChargesListBox.getChildren().add(none);
             return;
         }
-        for (int i = 0; i < customCharges.size(); i++) {
-            AdditionalChargeInput charge = customCharges.get(i);
+        Set<String> eligibleIdSet = currentEligibleIdSet();
+        for (int i = 0; i < charges.size(); i++) {
+            AdditionalChargeInput charge = charges.get(i);
             final int index = i;
+            List<String> staleIds = formState.findIneligibleParticipants(charge, eligibleIdSet);
+
             Label text = new Label(charge.description() + "  •  ₱" + charge.amount().toPlainString()
                     + "  •  " + WaterBillingDialogs.formatAllocationMethod(charge.allocationMethod())
                     + "  •  " + charge.participatingConsumerIds().size() + " household(s)");
             text.getStyleClass().add("details-value");
-
-            Region sp = new Region();
-            HBox.setHgrow(sp, Priority.ALWAYS);
+            text.setWrapText(true);
+            HBox.setHgrow(text, Priority.ALWAYS);
 
             Button removeBtn = new Button("Remove");
             removeBtn.getStyleClass().add("table-action-danger");
+            removeBtn.setMinWidth(Region.USE_PREF_SIZE);
             removeBtn.setOnAction(e -> {
-                customCharges.remove(index);
+                formState.removeCustomCharge(index);
                 renderCustomChargesList();
             });
 
-            HBox row = new HBox(10, text, sp, removeBtn);
-            row.setAlignment(Pos.CENTER_LEFT);
-            row.getStyleClass().add("utility-row");
-            customChargesListBox.getChildren().add(row);
+            HBox topRow = new HBox(10, text, removeBtn);
+            topRow.setAlignment(Pos.CENTER_LEFT);
+
+            VBox entryBox = new VBox(6, topRow);
+            entryBox.getStyleClass().add("utility-row");
+            if (!staleIds.isEmpty()) {
+                Label staleWarn = new Label(
+                        "Needs update: household(s) " + String.join(", ", staleIds)
+                                + " are no longer eligible for Water billing. Remove and re-add this charge before calculating."
+                );
+                staleWarn.getStyleClass().add("settings-status-error");
+                staleWarn.setWrapText(true);
+                entryBox.getChildren().add(staleWarn);
+            }
+            customChargesListBox.getChildren().add(entryBox);
         }
     }
 
@@ -428,15 +648,25 @@ final class WaterBillingPane extends ScrollPane {
             }
 
             WaterBillingCycle saved = waterBillingService.finalizeBillingCycle(request);
+            // Reset input fields for the next cycle and refresh carry-forward, while keeping
+            // the finalized bill summary card visible so the user can inspect statements (H1).
+            resetInputsOnly();
             renderPreview(saved);
             refreshFinalizedBillsList();
-            showFeedback("Finalized and saved water bill " + saved.billId() + " for period " + saved.billingPeriodLabel() + ".", false);
+            showFeedback(
+                    "Finalized and saved water bill " + saved.billId() + " for period "
+                            + saved.billingPeriodLabel() + ". Form has been reset for the next billing cycle.",
+                    false
+            );
         } catch (ValidationException | StorageException ex) {
             showFeedback(ex.getMessage(), true);
         }
     }
 
     private WaterBillingRequest buildRequestFromForm() {
+        // Reject custom charges with stale/ineligible participants before calculating (M3)
+        formState.validateCustomCharges(currentEligibleIdSet());
+
         BigDecimal mainPrev = parseRequiredDecimal(mainPrevField.getText(), "Main meter previous reading");
         BigDecimal mainCurr = parseRequiredDecimal(mainCurrField.getText(), "Main meter current reading");
 
@@ -445,11 +675,36 @@ final class WaterBillingPane extends ScrollPane {
             rateOverride = parseRequiredDecimal(rateOverrideField.getText(), "Cycle rate override");
         }
 
+        List<MeterReadingCorrectionInput> corrections = new ArrayList<>();
+        String mainSourceBillId = activeCarryForward.sourceBillId() == null ? "" : activeCarryForward.sourceBillId();
+        if (autoFilledMainReading != null && mainPrev.compareTo(autoFilledMainReading) != 0) {
+            corrections.add(new MeterReadingCorrectionInput(
+                    mainSourceBillId,
+                    MeterReadingCorrectionInput.METER_MAIN,
+                    "",
+                    "Main Meter",
+                    autoFilledMainReading,
+                    mainPrev,
+                    mainCorrectionReasonField.getText()
+            ));
+        }
+
         List<SubmeterReadingInput> readings = new ArrayList<>();
         for (SubmeterRowControls rc : submeterControls) {
             BigDecimal prev = parseRequiredDecimal(rc.prevField.getText(), rc.consumer.name() + " previous reading");
             BigDecimal curr = parseRequiredDecimal(rc.currField.getText(), rc.consumer.name() + " current reading");
             readings.add(new SubmeterReadingInput(rc.consumer.id(), rc.consumer.name(), prev, curr));
+            if (rc.autoFilledReading != null && prev.compareTo(rc.autoFilledReading) != 0) {
+                corrections.add(new MeterReadingCorrectionInput(
+                        rc.sourceBillId,
+                        MeterReadingCorrectionInput.METER_SUBMETER,
+                        rc.consumer.id(),
+                        rc.consumer.name() + " (" + rc.consumer.id() + ")",
+                        rc.autoFilledReading,
+                        prev,
+                        rc.correctionReasonField.getText()
+                ));
+            }
         }
 
         BigDecimal basic = parseOptionalDecimal(basicChargesField.getText(), "Basic Charges");
@@ -483,7 +738,7 @@ final class WaterBillingPane extends ScrollPane {
                     true
             ));
         }
-        allCharges.addAll(customCharges);
+        allCharges.addAll(formState.getCustomCharges());
 
         return new WaterBillingRequest(
                 periodField.getText(),
@@ -494,7 +749,8 @@ final class WaterBillingPane extends ScrollPane {
                 readings,
                 rateOverride,
                 providerBill,
-                allCharges
+                allCharges,
+                corrections
         );
     }
 
@@ -555,15 +811,15 @@ final class WaterBillingPane extends ScrollPane {
                             + extra + "  →  Total: ₱" + s.totalAmountDue().toPlainString()
             );
             info.getStyleClass().add("details-value");
-
-            Region sp = new Region();
-            HBox.setHgrow(sp, Priority.ALWAYS);
+            info.setWrapText(true);
+            HBox.setHgrow(info, Priority.ALWAYS);
 
             Button viewBtn = new Button("View Statement");
             viewBtn.getStyleClass().add("table-action-button");
+            viewBtn.setMinWidth(Region.USE_PREF_SIZE);
             viewBtn.setOnAction(e -> WaterBillingDialogs.showHouseholdStatementDialog(ownerWindow(), themeManager, s));
 
-            HBox row = new HBox(10, info, sp, viewBtn);
+            HBox row = new HBox(10, info, viewBtn);
             row.setAlignment(Pos.CENTER_LEFT);
             row.getStyleClass().add("utility-row");
             statementsList.getChildren().add(row);
@@ -592,15 +848,20 @@ final class WaterBillingPane extends ScrollPane {
                             + "  •  Owner ₱" + bill.reconciliation().ownerRemainingResponsibility().toPlainString()
             );
             summary.getStyleClass().add("details-value");
-
-            Region sp = new Region();
-            HBox.setHgrow(sp, Priority.ALWAYS);
+            summary.setWrapText(true);
+            HBox.setHgrow(summary, Priority.ALWAYS);
 
             Button viewBtn = new Button("View Snapshot");
             viewBtn.getStyleClass().add("table-action-button");
-            viewBtn.setOnAction(e -> WaterBillingDialogs.showFinalizedBillSnapshotDialog(ownerWindow(), themeManager, bill));
+            viewBtn.setMinWidth(Region.USE_PREF_SIZE);
+            viewBtn.setOnAction(e -> WaterBillingDialogs.showFinalizedBillSnapshotDialog(
+                    ownerWindow(),
+                    themeManager,
+                    bill,
+                    waterBillingService.getReadingCorrectionsForBill(bill.billId())
+            ));
 
-            HBox row = new HBox(10, summary, sp, viewBtn);
+            HBox row = new HBox(10, summary, viewBtn);
             row.setAlignment(Pos.CENTER_LEFT);
             row.getStyleClass().add("utility-row");
             finalizedBillsBox.getChildren().add(row);
@@ -608,24 +869,65 @@ final class WaterBillingPane extends ScrollPane {
     }
 
     private void resetForm() {
+        resetInputsOnly();
+        previewCard.setVisible(false);
+        previewCard.setManaged(false);
+        feedbackLabel.setVisible(false);
+        feedbackLabel.setManaged(false);
+    }
+
+    private void resetInputsOnly() {
         mainPrevField.clear();
         mainCurrField.clear();
+        mainCorrectionReasonField.clear();
         rateOverrideField.clear();
         for (SubmeterRowControls rc : submeterControls) {
             rc.prevField.clear();
             rc.currField.clear();
+            rc.correctionReasonField.clear();
         }
         basicChargesField.setText("0.00");
         envChargesField.setText("0.00");
         scDiscountField.setText("0.00");
         providerSubtotalField.setText("0.00");
         allocateEnvCheck.setSelected(false);
-        customCharges.clear();
+        formState.resetForNewCycle(eligibleConsumers.stream().map(Consumer::id).toList());
         renderCustomChargesList();
-        previewCard.setVisible(false);
-        previewCard.setManaged(false);
-        feedbackLabel.setVisible(false);
-        feedbackLabel.setManaged(false);
+
+        // Re-apply automatic carry-forward from the latest finalized cycle if enabled
+        activeCarryForward = waterBillingService.resolveCarriedForwardReadings();
+        applyMainMeterCarryForward(true);
+        reloadEligibleConsumers(true);
+    }
+
+    private Set<String> currentEligibleIdSet() {
+        Set<String> set = new LinkedHashSet<>();
+        for (Consumer c : eligibleConsumers) {
+            set.add(c.id());
+        }
+        return set;
+    }
+
+    private static boolean matchesReadingText(String text, BigDecimal reference) {
+        if (text == null || text.isBlank() || reference == null) {
+            return false;
+        }
+        try {
+            return new BigDecimal(text.trim()).compareTo(reference) == 0;
+        } catch (NumberFormatException ex) {
+            return false;
+        }
+    }
+
+    private static boolean isManuallyModified(String text, BigDecimal autoFilled) {
+        if (autoFilled == null || text == null || text.isBlank()) {
+            return false;
+        }
+        try {
+            return new BigDecimal(text.trim()).compareTo(autoFilled) != 0;
+        } catch (NumberFormatException ex) {
+            return true;
+        }
     }
 
     private void updateDefaultRateDisplay() {
@@ -633,13 +935,40 @@ final class WaterBillingPane extends ScrollPane {
         defaultRateLabel.setText("₱" + rate.toPlainString() + " / m³");
     }
 
+    private static GridPane buildResponsiveFourColumnGrid() {
+        GridPane grid = new GridPane();
+        grid.setHgap(14);
+        grid.setVgap(10);
+        grid.setMaxWidth(Double.MAX_VALUE);
+
+        ColumnConstraints labelCol1 = new ColumnConstraints();
+        labelCol1.setMinWidth(Region.USE_PREF_SIZE);
+        ColumnConstraints inputCol1 = new ColumnConstraints();
+        inputCol1.setHgrow(Priority.ALWAYS);
+        inputCol1.setFillWidth(true);
+        inputCol1.setMinWidth(110);
+
+        ColumnConstraints labelCol2 = new ColumnConstraints();
+        labelCol2.setMinWidth(Region.USE_PREF_SIZE);
+        ColumnConstraints inputCol2 = new ColumnConstraints();
+        inputCol2.setHgrow(Priority.ALWAYS);
+        inputCol2.setFillWidth(true);
+        inputCol2.setMinWidth(110);
+
+        grid.getColumnConstraints().addAll(labelCol1, inputCol1, labelCol2, inputCol2);
+        return grid;
+    }
+
     private static VBox metricBox(String title, String value) {
         Label k = new Label(title);
         k.getStyleClass().add("form-helper");
+        k.setWrapText(true);
         Label v = new Label(value);
         v.getStyleClass().add("metric-value");
         VBox box = new VBox(4, k, v);
         box.getStyleClass().add("metric-box");
+        box.setMinWidth(0);
+        box.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(box, Priority.ALWAYS);
         return box;
     }
@@ -666,6 +995,14 @@ final class WaterBillingPane extends ScrollPane {
         }
     }
 
+    private static VBox labeledMeterInput(String caption, TextField field) {
+        Label label = new Label(caption);
+        label.getStyleClass().add("form-helper");
+        VBox box = new VBox(3, label, field);
+        box.setMaxWidth(Double.MAX_VALUE);
+        return box;
+    }
+
     private static Label formLabel(String text) {
         Label l = new Label(text);
         l.getStyleClass().add("form-label");
@@ -684,6 +1021,13 @@ final class WaterBillingPane extends ScrollPane {
         return getScene() == null ? null : getScene().getWindow();
     }
 
-    private record SubmeterRowControls(Consumer consumer, TextField prevField, TextField currField) {
+    private record SubmeterRowControls(
+            Consumer consumer,
+            TextField prevField,
+            TextField currField,
+            BigDecimal autoFilledReading,
+            String sourceBillId,
+            TextField correctionReasonField
+    ) {
     }
 }

@@ -270,7 +270,8 @@ public final class WaterBillingCalculator {
             List<String> participants,
             Map<String, BigDecimal> consumptionByConsumer
     ) {
-        long totalCentavos = totalAmount.movePointRight(2).longValueExact();
+        BigDecimal normalizedTotal = totalAmount.setScale(2, RoundingMode.HALF_UP);
+        long totalCentavos = normalizedTotal.movePointRight(2).longValueExact();
         int count = participants.size();
 
         if (method == AllocationMethod.EQUAL) {
@@ -306,9 +307,10 @@ public final class WaterBillingCalculator {
 
         for (String consumerId : participants) {
             BigDecimal weight = consumptionByConsumer.get(consumerId);
+            // Use RoundingMode.DOWN so intermediate truncation never inflates floorCentavos above totalCentavos
             BigDecimal exactCentavos = totalCentavosDecimal
                     .multiply(weight)
-                    .divide(totalWeight, 12, RoundingMode.HALF_UP);
+                    .divide(totalWeight, 12, RoundingMode.DOWN);
             long floorCentavos = exactCentavos.setScale(0, RoundingMode.DOWN).longValueExact();
             BigDecimal fractional = exactCentavos.subtract(BigDecimal.valueOf(floorCentavos));
             works.add(new ShareWork(consumerId, floorCentavos, fractional));

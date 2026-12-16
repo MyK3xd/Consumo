@@ -12,7 +12,7 @@ public final class PaymentsView extends StackPane {
     public PaymentsView() {
         UnderConstructionView placeholder = new UnderConstructionView(
                 NavDestination.PAYMENTS,
-                "Recording tenant payments, tracking partial or completed balances, and payment "
+                "Recording consumer payments, tracking partial or completed balances, and payment "
                         + "confirmations will be available here in a later phase."
         );
         getChildren().add(placeholder);

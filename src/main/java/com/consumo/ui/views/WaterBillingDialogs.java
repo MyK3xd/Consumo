@@ -6,6 +6,7 @@ import com.consumo.model.AllocationMethod;
 import com.consumo.model.Consumer;
 import com.consumo.model.HouseholdWaterChargeLine;
 import com.consumo.model.HouseholdWaterStatement;
+import com.consumo.model.MeterReadingCorrection;
 import com.consumo.model.WaterBillingCycle;
 import com.consumo.model.WaterRateEntry;
 import com.consumo.service.ValidationException;
@@ -73,6 +74,7 @@ final class WaterBillingDialogs {
         TextField rateField = new TextField(waterRateService.getCurrentDefaultRate().ratePerCubicMeter().toPlainString());
         rateField.getStyleClass().add("form-input");
         DatePicker datePicker = new DatePicker(LocalDate.now());
+        datePicker.setEditable(false);
         TextField notesField = new TextField();
         notesField.setPromptText("Optional reason (e.g., Laguna Water rate adjustment)");
         notesField.getStyleClass().add("form-input");
@@ -135,7 +137,15 @@ final class WaterBillingDialogs {
         });
 
         renderHistory.run();
-        content.getChildren().addAll(feedback, form, updateBtn, historyBox);
+
+        ScrollPane historyScroll = new ScrollPane(historyBox);
+        historyScroll.setFitToWidth(true);
+        historyScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        historyScroll.setPrefViewportHeight(220);
+        historyScroll.setMaxHeight(220);
+        historyScroll.getStyleClass().add("page-scroll");
+
+        content.getChildren().addAll(feedback, form, updateBtn, historyScroll);
         dialog.getDialogPane().setContent(content);
         dialog.showAndWait();
         return updated[0];
@@ -333,6 +343,15 @@ final class WaterBillingDialogs {
             ThemeManager themeManager,
             WaterBillingCycle cycle
     ) {
+        showFinalizedBillSnapshotDialog(owner, themeManager, cycle, List.of());
+    }
+
+    static void showFinalizedBillSnapshotDialog(
+            Window owner,
+            ThemeManager themeManager,
+            WaterBillingCycle cycle,
+            List<MeterReadingCorrection> readingCorrections
+    ) {
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(owner);
         dialog.setTitle("Water Bill Snapshot — " + cycle.billId());
@@ -424,7 +443,31 @@ final class WaterBillingDialogs {
         }
         body.getChildren().add(chargesCard);
 
-        // 4. Household Statements Snapshot
+        // 4. Manual Previous-Reading Corrections (if any were recorded)
+        if (readingCorrections != null && !readingCorrections.isEmpty()) {
+            VBox corrCard = new VBox(6);
+            corrCard.getStyleClass().add("details-card");
+            Label corrHeading = new Label("MANUAL PREVIOUS-READING CORRECTIONS");
+            corrHeading.getStyleClass().add("settings-group-label");
+            corrCard.getChildren().add(corrHeading);
+            for (MeterReadingCorrection c : readingCorrections) {
+                Label title = new Label(c.meterLabel()
+                        + ": Auto-filled " + c.originalAutoFilledReading().stripTrailingZeros().toPlainString()
+                        + " m³ → Corrected " + c.correctedPreviousReading().stripTrailingZeros().toPlainString() + " m³");
+                title.getStyleClass().add("details-value");
+                title.setWrapText(true);
+                String sourceInfo = c.sourceBillId().isEmpty() ? "" : " (from " + c.sourceBillId() + ")";
+                Label reason = new Label("Reason: " + c.reason() + sourceInfo);
+                reason.getStyleClass().add("settings-path-text");
+                reason.setWrapText(true);
+                VBox box = new VBox(2, title, reason);
+                box.getStyleClass().add("utility-row");
+                corrCard.getChildren().add(box);
+            }
+            body.getChildren().add(corrCard);
+        }
+
+        // 5. Household Statements Snapshot
         VBox stCard = new VBox(8);
         stCard.getStyleClass().add("details-card");
         Label stHeading = new Label("HOUSEHOLD STATEMENTS (SAVED SNAPSHOT)");

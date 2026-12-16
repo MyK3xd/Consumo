@@ -35,6 +35,7 @@ public final class CsvConsumerRepository implements ConsumerRepository {
     private static final Pattern ID_PATTERN = Pattern.compile("^C(\\d+)$");
 
     private final Path csvFile;
+    private List<Consumer> cachedConsumers = List.of();
     private int highestIssuedSequence;
 
     public CsvConsumerRepository(StorageConfig config) {
@@ -48,17 +49,18 @@ public final class CsvConsumerRepository implements ConsumerRepository {
     }
 
     /**
-     * Reloads and validates the underlying CSV file, updating the monotonic ID tracker.
-     * Called on startup and after backup restoration.
+     * Reloads and validates the underlying CSV file, refreshing the in-memory cache
+     * and updating the monotonic ID tracker. Called on startup and after backup restoration.
      */
     public synchronized void reload() {
         List<Consumer> loaded = loadAndValidateFile(csvFile);
+        this.cachedConsumers = List.copyOf(loaded);
         this.highestIssuedSequence = Math.max(this.highestIssuedSequence, maxSequenceIn(loaded));
     }
 
     @Override
     public synchronized List<Consumer> findAll() {
-        return List.copyOf(loadAndValidateFile(csvFile));
+        return cachedConsumers;
     }
 
     @Override
@@ -67,7 +69,7 @@ public final class CsvConsumerRepository implements ConsumerRepository {
             return Optional.empty();
         }
         String normalizedId = consumerId.trim();
-        return loadAndValidateFile(csvFile).stream()
+        return cachedConsumers.stream()
                 .filter(c -> c.id().equals(normalizedId))
                 .findFirst();
     }
@@ -75,7 +77,7 @@ public final class CsvConsumerRepository implements ConsumerRepository {
     @Override
     public synchronized List<Consumer> findByStatus(ConsumerStatus status) {
         Objects.requireNonNull(status, "Consumer status must not be null.");
-        return loadAndValidateFile(csvFile).stream()
+        return cachedConsumers.stream()
                 .filter(c -> c.status() == status)
                 .toList();
     }
@@ -87,8 +89,7 @@ public final class CsvConsumerRepository implements ConsumerRepository {
 
     @Override
     public synchronized String nextId() {
-        List<Consumer> existing = loadAndValidateFile(csvFile);
-        int fileMax = maxSequenceIn(existing);
+        int fileMax = maxSequenceIn(cachedConsumers);
         int nextSequence = Math.max(highestIssuedSequence, fileMax) + 1;
         highestIssuedSequence = nextSequence;
         return formatId(nextSequence);
@@ -99,14 +100,15 @@ public final class CsvConsumerRepository implements ConsumerRepository {
         Objects.requireNonNull(consumer, "Consumer must not be null.");
         int numericId = parseNumericId(consumer.id());
 
-        List<Consumer> existing = loadAndValidateFile(csvFile);
         Map<String, Consumer> byId = new LinkedHashMap<>();
-        for (Consumer item : existing) {
+        for (Consumer item : cachedConsumers) {
             byId.put(item.id(), item);
         }
         byId.put(consumer.id(), consumer);
 
-        writeAll(new ArrayList<>(byId.values()));
+        List<Consumer> updated = List.copyOf(byId.values());
+        writeAll(updated);
+        cachedConsumers = updated;
         highestIssuedSequence = Math.max(highestIssuedSequence, numericId);
         return consumer;
     }

@@ -17,6 +17,7 @@ import java.util.Properties;
 public final class AppPreferencesStore {
 
     private static final String KEY_THEME = "theme";
+    private static final String KEY_AUTO_FILL_PREV_READINGS = "water.auto_fill_previous_readings";
 
     private final Path settingsFile;
 
@@ -47,12 +48,33 @@ public final class AppPreferencesStore {
         if (themeId == null || themeId.isBlank()) {
             return;
         }
+        saveProperty(KEY_THEME, themeId.trim());
+    }
+
+    /**
+     * Returns whether automatic carry-forward of previous water meter readings is enabled.
+     * Defaults to {@code false} (OFF) for new and existing installations when not explicitly saved.
+     */
+    public synchronized boolean isAutoFillPreviousReadingsEnabled() {
         Properties props = loadPropertiesSafely();
-        props.setProperty(KEY_THEME, themeId.trim());
+        String value = props.getProperty(KEY_AUTO_FILL_PREV_READINGS);
+        return value != null && Boolean.parseBoolean(value.trim());
+    }
+
+    /**
+     * Atomically saves the automatic previous-reading carry-forward preference.
+     */
+    public synchronized void setAutoFillPreviousReadingsEnabled(boolean enabled) {
+        saveProperty(KEY_AUTO_FILL_PREV_READINGS, Boolean.toString(enabled));
+    }
+
+    private void saveProperty(String key, String value) {
+        Properties props = loadPropertiesSafely();
+        props.setProperty(key, value);
 
         StringWriter writer = new StringWriter();
         try {
-            props.store(writer, "Consumo UI Preferences");
+            props.store(writer, "Consumo UI & Billing Preferences");
         } catch (IOException ex) {
             throw new StorageException("Failed to serialize preferences.", ex);
         }

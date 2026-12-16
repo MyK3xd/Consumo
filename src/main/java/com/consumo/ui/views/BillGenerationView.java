@@ -104,7 +104,7 @@ public final class BillGenerationView extends VBox {
     }
 
     private Node buildSubPlaceholder(String titleText, String descriptionText) {
-        Label statusPill = new Label("UNDER CONSTRUCTION");
+        Label statusPill = new Label("COMING SOON");
         statusPill.getStyleClass().add("placeholder-status-pill");
 
         Label heading = new Label(titleText);

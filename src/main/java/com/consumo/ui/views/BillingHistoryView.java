@@ -245,7 +245,12 @@ public final class BillingHistoryView extends VBox {
     }
 
     private void openSnapshot(WaterBillingCycle cycle) {
-        WaterBillingDialogs.showFinalizedBillSnapshotDialog(ownerWindow(), themeManager, cycle);
+        WaterBillingDialogs.showFinalizedBillSnapshotDialog(
+                ownerWindow(),
+                themeManager,
+                cycle,
+                waterBillingService.getReadingCorrectionsForBill(cycle.billId())
+        );
     }
 
     private void updateCount(int count) {

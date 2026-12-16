@@ -67,6 +67,14 @@ final class CsvFileSupport {
      * replaces {@code targetFile} so a failure never leaves a truncated file behind.
      */
     static void writeAtomically(Path targetFile, String content) {
+        writeBytesAtomically(targetFile, content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Writes raw bytes to a temporary file in the same directory and atomically
+     * replaces {@code targetFile}.
+     */
+    static void writeBytesAtomically(Path targetFile, byte[] bytes) {
         Path parent = targetFile.getParent();
         if (parent == null) {
             throw new StorageException("Cannot resolve parent directory for file: " + targetFile);
@@ -77,7 +85,7 @@ final class CsvFileSupport {
         try {
             Files.createDirectories(parent);
             tempFile = parent.resolve("." + targetFile.getFileName() + "." + UUID.randomUUID() + ".tmp");
-            Files.writeString(tempFile, content, StandardCharsets.UTF_8);
+            Files.write(tempFile, bytes);
             try {
                 Files.move(tempFile, targetFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException ex) {

@@ -5,13 +5,16 @@ import com.consumo.backup.BackupRecord;
 import com.consumo.backup.BackupService;
 import com.consumo.backup.RestoreResult;
 import com.consumo.navigation.NavDestination;
+import com.consumo.service.AppSettingsService;
 import com.consumo.storage.StorageConfig;
+import com.consumo.storage.StorageException;
 import com.consumo.theme.AppTheme;
 import com.consumo.theme.ThemeManager;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -35,6 +38,7 @@ public final class SettingsView extends ScrollPane {
     private final ThemeManager themeManager;
     private final StorageConfig storageConfig;
     private final BackupService backupService;
+    private final AppSettingsService appSettingsService;
     private final Map<AppTheme, VBox> themeCards = new HashMap<>();
     private final Map<AppTheme, Label> activeBadges = new HashMap<>();
 
@@ -43,13 +47,23 @@ public final class SettingsView extends ScrollPane {
     private Label backupStatusLabel;
 
     public SettingsView(ThemeManager themeManager) {
-        this(themeManager, null, null);
+        this(themeManager, null, null, null);
     }
 
     public SettingsView(ThemeManager themeManager, StorageConfig storageConfig, BackupService backupService) {
+        this(themeManager, storageConfig, backupService, null);
+    }
+
+    public SettingsView(
+            ThemeManager themeManager,
+            StorageConfig storageConfig,
+            BackupService backupService,
+            AppSettingsService appSettingsService
+    ) {
         this.themeManager = themeManager;
         this.storageConfig = storageConfig;
         this.backupService = backupService;
+        this.appSettingsService = appSettingsService;
 
         getStyleClass().add("page-scroll");
         setFitToWidth(true);
@@ -59,11 +73,15 @@ public final class SettingsView extends ScrollPane {
         VBox appearanceSection = buildAppearanceSection();
 
         VBox pageContainer = new VBox(header, appearanceSection);
+        if (appSettingsService != null) {
+            pageContainer.getChildren().add(buildWaterBillingSettingsSection());
+        }
         if (backupService != null && storageConfig != null) {
             pageContainer.getChildren().add(buildDataBackupSection());
         }
         pageContainer.getStyleClass().add("page-container");
         pageContainer.setFillWidth(true);
+        pageContainer.setMaxWidth(Double.MAX_VALUE);
 
         setContent(pageContainer);
 
@@ -111,11 +129,13 @@ public final class SettingsView extends ScrollPane {
 
         HBox cardRow = new HBox(14);
         cardRow.setFillHeight(true);
+        cardRow.setMaxWidth(Double.MAX_VALUE);
 
         for (AppTheme theme : themes) {
             VBox card = createThemeCard(theme);
             HBox.setHgrow(card, Priority.ALWAYS);
-            card.setMaxWidth(360);
+            card.setMinWidth(180);
+            card.setMaxWidth(Double.MAX_VALUE);
             cardRow.getChildren().add(card);
         }
 
@@ -189,6 +209,55 @@ public final class SettingsView extends ScrollPane {
         }
     }
 
+    private VBox buildWaterBillingSettingsSection() {
+        Label sectionTitle = new Label("Water Billing");
+        sectionTitle.getStyleClass().add("settings-section-title");
+
+        CheckBox autoFillCheck = new CheckBox("Automatically Fill Previous Meter Readings");
+        autoFillCheck.getStyleClass().add("form-checkbox");
+        autoFillCheck.setWrapText(true);
+        autoFillCheck.setSelected(appSettingsService.isAutoFillPreviousReadingsEnabled());
+
+        Label settingDescription = new Label(
+                "Automatically use the latest finalized meter readings as previous readings when creating a new water billing cycle."
+        );
+        settingDescription.getStyleClass().add("settings-section-description");
+        settingDescription.setWrapText(true);
+
+        Label statusLabel = new Label();
+        statusLabel.setWrapText(true);
+        statusLabel.setVisible(false);
+        statusLabel.setManaged(false);
+
+        autoFillCheck.selectedProperty().addListener((obs, oldVal, newVal) -> {
+            try {
+                appSettingsService.setAutoFillPreviousReadingsEnabled(newVal);
+                statusLabel.setText(newVal
+                        ? "Enabled: New water billing cycles will automatically carry forward previous readings from the latest finalized cycle."
+                        : "Disabled: Previous meter readings will be entered manually.");
+                statusLabel.getStyleClass().removeAll("settings-status-success", "settings-status-error");
+                statusLabel.getStyleClass().add("settings-status-success");
+                statusLabel.setVisible(true);
+                statusLabel.setManaged(true);
+            } catch (StorageException ex) {
+                statusLabel.setText("Unable to save setting: " + ex.getMessage());
+                statusLabel.getStyleClass().removeAll("settings-status-success", "settings-status-error");
+                statusLabel.getStyleClass().add("settings-status-error");
+                statusLabel.setVisible(true);
+                statusLabel.setManaged(true);
+            }
+        });
+
+        VBox toggleBox = new VBox(6, autoFillCheck, settingDescription);
+        toggleBox.getStyleClass().add("settings-path-box");
+        toggleBox.setMaxWidth(Double.MAX_VALUE);
+
+        VBox section = new VBox(sectionTitle, toggleBox, statusLabel);
+        section.getStyleClass().add("settings-section");
+        section.setMaxWidth(Double.MAX_VALUE);
+        return section;
+    }
+
     private VBox buildDataBackupSection() {
         Label sectionTitle = new Label("Data & Backups");
         sectionTitle.getStyleClass().add("settings-section-title");
@@ -215,10 +284,12 @@ public final class SettingsView extends ScrollPane {
 
         Button createBackupButton = new Button("Create Backup Now");
         createBackupButton.getStyleClass().add("settings-button-primary");
+        createBackupButton.setMinWidth(Region.USE_PREF_SIZE);
         createBackupButton.setOnAction(event -> handleCreateBackup());
 
         Button refreshButton = new Button("Refresh List");
         refreshButton.getStyleClass().add("settings-button-secondary");
+        refreshButton.setMinWidth(Region.USE_PREF_SIZE);
         refreshButton.setOnAction(event -> refreshBackupList());
 
         HBox createRow = new HBox(10, createBackupButton, refreshButton);
@@ -235,6 +306,7 @@ public final class SettingsView extends ScrollPane {
 
         restoreButton = new Button("Restore Selected");
         restoreButton.getStyleClass().add("settings-button-secondary");
+        restoreButton.setMinWidth(Region.USE_PREF_SIZE);
         restoreButton.setOnAction(event -> handleRestoreBackup());
 
         HBox restoreRow = new HBox(10, backupSelector, restoreButton);
@@ -279,6 +351,7 @@ public final class SettingsView extends ScrollPane {
                 "Consumo will validate the selected backup and automatically create a safety backup "
                         + "of your current data before restoring."
         );
+        themeManager.applyToDialog(confirm);
 
         Optional<ButtonType> choice = confirm.showAndWait();
         if (choice.isEmpty() || choice.get() != ButtonType.OK) {

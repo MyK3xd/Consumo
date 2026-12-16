@@ -48,7 +48,7 @@ class BackupServiceTest {
         RestoreResult restoreResult = context.getBackupService().restoreBackup(initialBackup.directory());
         assertEquals(initialBackup.directory(), restoreResult.restoredFrom());
         assertTrue(Files.isDirectory(restoreResult.safetyBackupDirectory()));
-        assertEquals(6, restoreResult.restoredFileCount());
+        assertEquals(7, restoreResult.restoredFileCount());
 
         // Live state should now match the restored snapshot (1 consumer)
         assertEquals(1, context.getConsumerService().getAllConsumers().size());

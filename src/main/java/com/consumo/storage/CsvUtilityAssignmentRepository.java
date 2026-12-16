@@ -37,6 +37,7 @@ public final class CsvUtilityAssignmentRepository implements UtilityAssignmentRe
     private static final Pattern ID_PATTERN = Pattern.compile("^U(\\d+)$");
 
     private final Path csvFile;
+    private List<UtilityAssignment> cachedAssignments = List.of();
     private int highestIssuedSequence;
 
     public CsvUtilityAssignmentRepository(StorageConfig config) {
@@ -50,17 +51,18 @@ public final class CsvUtilityAssignmentRepository implements UtilityAssignmentRe
     }
 
     /**
-     * Reloads and validates the underlying CSV file, updating the monotonic ID tracker.
-     * Called on startup and after backup restoration.
+     * Reloads and validates the underlying CSV file, refreshing the in-memory cache
+     * and updating the monotonic ID tracker. Called on startup and after backup restoration.
      */
     public synchronized void reload() {
         List<UtilityAssignment> loaded = loadAndValidateFile(csvFile);
+        this.cachedAssignments = List.copyOf(loaded);
         this.highestIssuedSequence = Math.max(this.highestIssuedSequence, maxSequenceIn(loaded));
     }
 
     @Override
     public synchronized List<UtilityAssignment> findAll() {
-        return List.copyOf(loadAndValidateFile(csvFile));
+        return cachedAssignments;
     }
 
     @Override
@@ -69,7 +71,7 @@ public final class CsvUtilityAssignmentRepository implements UtilityAssignmentRe
             return Optional.empty();
         }
         String normalizedId = assignmentId.trim();
-        return loadAndValidateFile(csvFile).stream()
+        return cachedAssignments.stream()
                 .filter(a -> a.id().equals(normalizedId))
                 .findFirst();
     }
@@ -80,7 +82,7 @@ public final class CsvUtilityAssignmentRepository implements UtilityAssignmentRe
             return List.of();
         }
         String normalizedId = consumerId.trim();
-        return loadAndValidateFile(csvFile).stream()
+        return cachedAssignments.stream()
                 .filter(a -> a.consumerId().equals(normalizedId))
                 .toList();
     }
@@ -91,7 +93,7 @@ public final class CsvUtilityAssignmentRepository implements UtilityAssignmentRe
             return List.of();
         }
         String normalizedId = consumerId.trim();
-        return loadAndValidateFile(csvFile).stream()
+        return cachedAssignments.stream()
                 .filter(a -> a.consumerId().equals(normalizedId) && a.isActive())
                 .toList();
     }
@@ -105,7 +107,7 @@ public final class CsvUtilityAssignmentRepository implements UtilityAssignmentRe
             return Optional.empty();
         }
         String normalizedId = consumerId.trim();
-        return loadAndValidateFile(csvFile).stream()
+        return cachedAssignments.stream()
                 .filter(a -> a.consumerId().equals(normalizedId)
                         && a.utilityType() == utilityType
                         && a.isActive())
@@ -119,8 +121,7 @@ public final class CsvUtilityAssignmentRepository implements UtilityAssignmentRe
 
     @Override
     public synchronized String nextId() {
-        List<UtilityAssignment> existing = loadAndValidateFile(csvFile);
-        int fileMax = maxSequenceIn(existing);
+        int fileMax = maxSequenceIn(cachedAssignments);
         int nextSequence = Math.max(highestIssuedSequence, fileMax) + 1;
         highestIssuedSequence = nextSequence;
         return formatId(nextSequence);
@@ -131,14 +132,15 @@ public final class CsvUtilityAssignmentRepository implements UtilityAssignmentRe
         Objects.requireNonNull(assignment, "UtilityAssignment must not be null.");
         int numericId = parseNumericId(assignment.id());
 
-        List<UtilityAssignment> existing = loadAndValidateFile(csvFile);
         Map<String, UtilityAssignment> byId = new LinkedHashMap<>();
-        for (UtilityAssignment item : existing) {
+        for (UtilityAssignment item : cachedAssignments) {
             byId.put(item.id(), item);
         }
         byId.put(assignment.id(), assignment);
 
-        writeAll(new ArrayList<>(byId.values()));
+        List<UtilityAssignment> updated = List.copyOf(byId.values());
+        writeAll(updated);
+        cachedAssignments = updated;
         highestIssuedSequence = Math.max(highestIssuedSequence, numericId);
         return assignment;
     }

@@ -1,11 +1,17 @@
 package com.consumo.backup;
 
+import com.consumo.model.AdditionalChargeAllocation;
 import com.consumo.model.Consumer;
+import com.consumo.model.HouseholdWaterStatement;
+import com.consumo.model.MeterReadingCorrection;
+import com.consumo.model.MeterReadingCorrectionInput;
 import com.consumo.model.UtilityAssignment;
+import com.consumo.model.WaterBillingCycle;
 import com.consumo.storage.CsvConsumerRepository;
 import com.consumo.storage.CsvUtilityAssignmentRepository;
 import com.consumo.storage.CsvWaterBillingRepository;
 import com.consumo.storage.CsvWaterRateRepository;
+import com.consumo.storage.CsvWaterReadingCorrectionRepository;
 import com.consumo.storage.StorageConfig;
 import com.consumo.storage.StorageException;
 
@@ -26,6 +32,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -49,6 +56,7 @@ public final class BackupService {
     private static final DateTimeFormatter DATE_DIR_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter TIME_DIR_FORMAT = DateTimeFormatter.ofPattern("HH-mm-ss");
     private static final DateTimeFormatter DISPLAY_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final Pattern CONSUMER_ID_PATTERN = Pattern.compile("^C\\d+$");
     private static final String TEMP_PREFIX = ".tmp-";
 
     private static final List<String> REQUIRED_DATA_FILES = List.of(
@@ -57,7 +65,8 @@ public final class BackupService {
             StorageConfig.WATER_RATES_FILE_NAME,
             StorageConfig.WATER_BILLS_FILE_NAME,
             StorageConfig.WATER_BILL_STATEMENTS_FILE_NAME,
-            StorageConfig.WATER_BILL_CHARGES_FILE_NAME
+            StorageConfig.WATER_BILL_CHARGES_FILE_NAME,
+            StorageConfig.WATER_READING_CORRECTIONS_FILE_NAME
     );
 
     private final StorageConfig storageConfig;
@@ -208,6 +217,7 @@ public final class BackupService {
         Path waterBillsFile = backupDir.resolve(StorageConfig.WATER_BILLS_FILE_NAME);
         Path waterStatementsFile = backupDir.resolve(StorageConfig.WATER_BILL_STATEMENTS_FILE_NAME);
         Path waterChargesFile = backupDir.resolve(StorageConfig.WATER_BILL_CHARGES_FILE_NAME);
+        Path waterCorrectionsFile = backupDir.resolve(StorageConfig.WATER_READING_CORRECTIONS_FILE_NAME);
 
         for (String required : REQUIRED_DATA_FILES) {
             Path candidate = backupDir.resolve(required);
@@ -221,14 +231,21 @@ public final class BackupService {
 
         List<Consumer> consumers;
         List<UtilityAssignment> assignments;
+        List<WaterBillingCycle> bills;
+        List<MeterReadingCorrection> corrections;
         try {
             consumers = CsvConsumerRepository.loadAndValidateFile(consumersFile);
             assignments = CsvUtilityAssignmentRepository.loadAndValidateFile(utilitiesFile);
             CsvWaterRateRepository.loadAndValidateFile(waterRatesFile);
-            CsvWaterBillingRepository.loadAndValidateFiles(waterBillsFile, waterStatementsFile, waterChargesFile);
+            bills = CsvWaterBillingRepository.loadAndValidateFiles(waterBillsFile, waterStatementsFile, waterChargesFile);
+            corrections = CsvWaterReadingCorrectionRepository.loadAndValidateFile(waterCorrectionsFile);
         } catch (StorageException ex) {
             throw new BackupException("Backup validation failed: " + ex.getMessage(), ex);
         }
+
+        Set<String> validBillIds = bills.stream()
+                .map(WaterBillingCycle::billId)
+                .collect(Collectors.toSet());
 
         Set<String> validConsumerIds = consumers.stream()
                 .map(Consumer::id)
@@ -241,6 +258,66 @@ public final class BackupService {
                                 + "' references unknown consumer ID '" + assignment.consumerId() + "'."
                 );
             }
+        }
+
+        for (WaterBillingCycle bill : bills) {
+            for (HouseholdWaterStatement statement : bill.householdStatements()) {
+                validateConsumerReference(
+                        "water statement '" + statement.statementId() + "'",
+                        statement.consumerId(),
+                        validConsumerIds
+                );
+            }
+            for (AdditionalChargeAllocation charge : bill.additionalCharges()) {
+                for (String consumerId : charge.householdAllocations().keySet()) {
+                    validateConsumerReference(
+                            "water charge '" + charge.chargeId() + "'",
+                            consumerId,
+                            validConsumerIds
+                    );
+                }
+            }
+        }
+
+        for (MeterReadingCorrection correction : corrections) {
+            if (!validBillIds.contains(correction.billId())) {
+                throw new BackupException(
+                        "Backup validation failed: reading correction '" + correction.correctionId()
+                                + "' references unknown bill ID '" + correction.billId() + "'."
+                );
+            }
+            if (!correction.sourceBillId().isBlank() && !validBillIds.contains(correction.sourceBillId())) {
+                throw new BackupException(
+                        "Backup validation failed: reading correction '" + correction.correctionId()
+                                + "' references unknown source bill ID '" + correction.sourceBillId() + "'."
+                );
+            }
+            if (MeterReadingCorrectionInput.METER_SUBMETER.equals(correction.meterType())) {
+                validateConsumerReference(
+                        "reading correction '" + correction.correctionId() + "'",
+                        correction.consumerId(),
+                        validConsumerIds
+                );
+            }
+        }
+    }
+
+    private static void validateConsumerReference(
+            String recordLabel,
+            String consumerId,
+            Set<String> validConsumerIds
+    ) {
+        if (consumerId == null || !CONSUMER_ID_PATTERN.matcher(consumerId).matches()) {
+            throw new BackupException(
+                    "Backup validation failed: " + recordLabel
+                            + " has malformed consumer ID '" + consumerId + "'."
+            );
+        }
+        if (!validConsumerIds.contains(consumerId)) {
+            throw new BackupException(
+                    "Backup validation failed: " + recordLabel
+                            + " references unknown consumer ID '" + consumerId + "'."
+            );
         }
     }
 
@@ -271,22 +348,23 @@ public final class BackupService {
                 Files.copy(source, stagingDir.resolve(source.getFileName()), StandardCopyOption.REPLACE_EXISTING);
             }
 
-            // Apply staged files into dataDir; roll back from safetyBackup if anything fails mid-way.
+            // Apply staged files and reload repositories; roll back from safetyBackup if either fails.
             try {
                 for (Path staged : listRegularFiles(stagingDir)) {
                     Path destination = dataDir.resolve(staged.getFileName());
                     moveFile(staged, destination);
                 }
-            } catch (IOException applyEx) {
+                afterRestoreHook.run();
+            } catch (IOException | RuntimeException applyOrReloadEx) {
                 rollbackFromSafetyBackup(safetyBackup.directory(), dataDir);
                 throw new BackupException(
-                        "Failed while applying restored files. Original data was rolled back from safety backup: "
+                        "Failed while applying restored files or reloading repositories. "
+                                + "Original data was rolled back from safety backup: "
                                 + safetyBackup.directory(),
-                        applyEx
+                        applyOrReloadEx
                 );
             }
 
-            afterRestoreHook.run();
             return new RestoreResult(backupDir, safetyBackup.directory(), backupFiles.size());
         } catch (IOException ex) {
             throw new BackupException("Failed to prepare restoration from " + backupDir, ex);
@@ -306,6 +384,11 @@ public final class BackupService {
             }
         } catch (IOException ignored) {
             // Original failure is rethrown with safety backup path so the user can still recover manually.
+        }
+        try {
+            afterRestoreHook.run();
+        } catch (RuntimeException ignored) {
+            // Best-effort in-memory refresh after rollback without masking the original restore exception.
         }
     }
 
