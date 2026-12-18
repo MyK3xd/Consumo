@@ -7,6 +7,7 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -29,6 +30,7 @@ public final class AppPreferencesStore {
     private static final String KEY_WATER_PROVIDER_NAME = "water.provider_name";
     private static final String KEY_REMEMBER_CUSTOM_PROVIDER_ITEMS = "water.remember_custom_provider_items";
     private static final String KEY_REMEMBERED_PROVIDER_ITEM_DESCRIPTIONS = "water.remembered_provider_item_descriptions";
+    private static final String KEY_PDF_STATEMENTS_DIR = "printing.pdf_statements_dir";
 
     private final Path settingsFile;
 
@@ -178,6 +180,37 @@ public final class AppPreferencesStore {
     }
 
     /**
+     * Loads the user-selected PDF statements save directory, or empty when using the default destination.
+     */
+    public synchronized Optional<Path> loadCustomPdfStatementsDirectory() {
+        Properties props = loadPropertiesSafely();
+        String raw = props.getProperty(KEY_PDF_STATEMENTS_DIR);
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(Path.of(raw.trim()).toAbsolutePath().normalize());
+        } catch (InvalidPathException ex) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Atomically persists a custom PDF statements destination directory.
+     */
+    public synchronized void saveCustomPdfStatementsDirectory(Path directory) {
+        Objects.requireNonNull(directory, "PDF statements directory must not be null.");
+        saveProperty(KEY_PDF_STATEMENTS_DIR, directory.toAbsolutePath().normalize().toString());
+    }
+
+    /**
+     * Removes any saved custom PDF statements destination so Consumo reverts to the default folder.
+     */
+    public synchronized void clearCustomPdfStatementsDirectory() {
+        removeProperty(KEY_PDF_STATEMENTS_DIR);
+    }
+
+    /**
      * Validates that a properties file (if present) is readable UTF-8 properties text.
      */
     public static void validateSettingsFileIfPresent(Path file) {
@@ -199,7 +232,18 @@ public final class AppPreferencesStore {
     private void saveProperty(String key, String value) {
         Properties props = loadPropertiesSafely();
         props.setProperty(key, value);
+        writeProperties(props);
+    }
 
+    private void removeProperty(String key) {
+        Properties props = loadPropertiesSafely();
+        if (props.remove(key) == null && !Files.exists(settingsFile)) {
+            return;
+        }
+        writeProperties(props);
+    }
+
+    private void writeProperties(Properties props) {
         StringWriter writer = new StringWriter();
         try {
             props.store(writer, "Consumo UI & Billing Preferences");

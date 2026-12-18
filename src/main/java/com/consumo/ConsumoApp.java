@@ -102,6 +102,8 @@ public final class ConsumoApp extends Application {
         controller.registerView(NavDestination.BILLING_HISTORY, () -> {
             BillingHistoryView view = new BillingHistoryView(
                     appContext.getWaterBillingService(),
+                    appContext.getStatementPdfExportService(),
+                    appContext.getAppSettingsService(),
                     themeManager
             );
             controller.currentDestinationProperty().addListener((obs, oldDest, newDest) -> {
@@ -111,15 +113,21 @@ public final class ConsumoApp extends Application {
             });
             return view;
         });
-        controller.registerView(
-                NavDestination.SETTINGS,
-                () -> new SettingsView(
-                        themeManager,
-                        appContext.getStorageConfig(),
-                        appContext.getBackupService(),
-                        appContext.getAppSettingsService()
-                )
-        );
+        controller.registerView(NavDestination.SETTINGS, () -> {
+            SettingsView view = new SettingsView(
+                    themeManager,
+                    appContext.getStorageConfig(),
+                    appContext.getBackupService(),
+                    appContext.getAppSettingsService(),
+                    appContext.getStatementPdfExportService()
+            );
+            controller.currentDestinationProperty().addListener((obs, oldDest, newDest) -> {
+                if (newDest == NavDestination.SETTINGS) {
+                    view.refresh();
+                }
+            });
+            return view;
+        });
         return controller;
     }
 

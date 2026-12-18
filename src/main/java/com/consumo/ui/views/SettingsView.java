@@ -6,11 +6,14 @@ import com.consumo.backup.BackupService;
 import com.consumo.backup.RestoreResult;
 import com.consumo.navigation.NavDestination;
 import com.consumo.service.AppSettingsService;
+import com.consumo.service.PdfDestinationUnavailableException;
+import com.consumo.service.StatementPdfExportService;
 import com.consumo.service.ValidationException;
 import com.consumo.storage.StorageConfig;
 import com.consumo.storage.StorageException;
 import com.consumo.theme.AppTheme;
 import com.consumo.theme.ThemeManager;
+import com.consumo.ui.DesktopFileOpener;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -25,7 +28,12 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
+import javafx.stage.Window;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,19 +49,25 @@ public final class SettingsView extends ScrollPane {
     private final StorageConfig storageConfig;
     private final BackupService backupService;
     private final AppSettingsService appSettingsService;
+    private final StatementPdfExportService statementPdfExportService;
     private final Map<AppTheme, VBox> themeCards = new HashMap<>();
     private final Map<AppTheme, Label> activeBadges = new HashMap<>();
+
+    private Label pdfDestinationLabel;
+    private Label pdfAvailabilityLabel;
+    private Label pdfStatusLabel;
+    private Button resetPdfFolderButton;
 
     private ComboBox<BackupRecord> backupSelector;
     private Button restoreButton;
     private Label backupStatusLabel;
 
     public SettingsView(ThemeManager themeManager) {
-        this(themeManager, null, null, null);
+        this(themeManager, null, null, null, null);
     }
 
     public SettingsView(ThemeManager themeManager, StorageConfig storageConfig, BackupService backupService) {
-        this(themeManager, storageConfig, backupService, null);
+        this(themeManager, storageConfig, backupService, null, null);
     }
 
     public SettingsView(
@@ -62,10 +76,27 @@ public final class SettingsView extends ScrollPane {
             BackupService backupService,
             AppSettingsService appSettingsService
     ) {
+        this(
+                themeManager,
+                storageConfig,
+                backupService,
+                appSettingsService,
+                appSettingsService == null ? null : new StatementPdfExportService(appSettingsService)
+        );
+    }
+
+    public SettingsView(
+            ThemeManager themeManager,
+            StorageConfig storageConfig,
+            BackupService backupService,
+            AppSettingsService appSettingsService,
+            StatementPdfExportService statementPdfExportService
+    ) {
         this.themeManager = themeManager;
         this.storageConfig = storageConfig;
         this.backupService = backupService;
         this.appSettingsService = appSettingsService;
+        this.statementPdfExportService = statementPdfExportService;
 
         getStyleClass().add("page-scroll");
         setFitToWidth(true);
@@ -77,6 +108,7 @@ public final class SettingsView extends ScrollPane {
         VBox pageContainer = new VBox(header, appearanceSection);
         if (appSettingsService != null) {
             pageContainer.getChildren().add(buildWaterBillingSettingsSection());
+            pageContainer.getChildren().add(buildPrintingDocumentsSection());
         }
         if (backupService != null && storageConfig != null) {
             pageContainer.getChildren().add(buildDataBackupSection());
@@ -91,6 +123,14 @@ public final class SettingsView extends ScrollPane {
             updateSelectedCard(newTheme);
         });
         updateSelectedCard(themeManager.getActiveTheme());
+    }
+
+    /**
+     * Refreshes dynamic settings displays (PDF destination status and available backups).
+     */
+    public void refresh() {
+        refreshPdfDestinationDisplay();
+        refreshBackupList();
     }
 
     private VBox buildHeader() {
@@ -328,6 +368,170 @@ public final class SettingsView extends ScrollPane {
         label.getStyleClass().add(isError ? "settings-status-error" : "settings-status-success");
         label.setVisible(true);
         label.setManaged(true);
+    }
+
+    private VBox buildPrintingDocumentsSection() {
+        Label sectionTitle = new Label("Printing & Documents");
+        sectionTitle.getStyleClass().add("settings-section-title");
+
+        Label sectionDescription = new Label(
+                "Choose where ready-to-print A4 PDF household statements are saved. "
+                        + "Supports local folders, external USB drives, and synced cloud folders. "
+                        + "Changing this location does not move or delete existing PDFs."
+        );
+        sectionDescription.getStyleClass().add("settings-section-description");
+        sectionDescription.setWrapText(true);
+
+        VBox sectionHeader = new VBox(4, sectionTitle, sectionDescription);
+
+        Label destHeading = new Label("PDF STATEMENTS SAVE LOCATION");
+        destHeading.getStyleClass().add("settings-group-label");
+
+        pdfDestinationLabel = new Label();
+        pdfDestinationLabel.getStyleClass().add("settings-path-text");
+        pdfDestinationLabel.setWrapText(true);
+
+        pdfAvailabilityLabel = new Label();
+        pdfAvailabilityLabel.getStyleClass().add("settings-status-error");
+        pdfAvailabilityLabel.setWrapText(true);
+        pdfAvailabilityLabel.setVisible(false);
+        pdfAvailabilityLabel.setManaged(false);
+
+        VBox pathBox = new VBox(6, destHeading, pdfDestinationLabel, pdfAvailabilityLabel);
+        pathBox.getStyleClass().add("settings-path-box");
+        pathBox.setMaxWidth(Double.MAX_VALUE);
+
+        Button chooseFolderBtn = new Button("Choose Folder");
+        chooseFolderBtn.getStyleClass().add("settings-button-primary");
+        chooseFolderBtn.setMinWidth(Region.USE_PREF_SIZE);
+        chooseFolderBtn.setOnAction(event -> handleChoosePdfFolder());
+
+        Button openFolderBtn = new Button("Open Folder");
+        openFolderBtn.getStyleClass().add("settings-button-secondary");
+        openFolderBtn.setMinWidth(Region.USE_PREF_SIZE);
+        openFolderBtn.setOnAction(event -> handleOpenPdfFolder());
+
+        resetPdfFolderButton = new Button("Reset to Default");
+        resetPdfFolderButton.getStyleClass().add("settings-button-secondary");
+        resetPdfFolderButton.setMinWidth(Region.USE_PREF_SIZE);
+        resetPdfFolderButton.setOnAction(event -> handleResetPdfFolder());
+
+        HBox actionsRow = new HBox(10, chooseFolderBtn, openFolderBtn, resetPdfFolderButton);
+        actionsRow.setAlignment(Pos.CENTER_LEFT);
+
+        pdfStatusLabel = new Label();
+        pdfStatusLabel.setWrapText(true);
+        pdfStatusLabel.setVisible(false);
+        pdfStatusLabel.setManaged(false);
+
+        refreshPdfDestinationDisplay();
+
+        VBox section = new VBox(sectionHeader, pathBox, actionsRow, pdfStatusLabel);
+        section.getStyleClass().add("settings-section");
+        section.setMaxWidth(Double.MAX_VALUE);
+        return section;
+    }
+
+    private void handleChoosePdfFolder() {
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle("Choose PDF Statements Save Folder");
+
+        Path current = appSettingsService.getPdfStatementsDirectory();
+        if (Files.exists(current) && Files.isDirectory(current)) {
+            chooser.setInitialDirectory(current.toFile());
+        } else {
+            Path docs = Path.of(System.getProperty("user.home"), "Documents");
+            if (Files.exists(docs) && Files.isDirectory(docs)) {
+                chooser.setInitialDirectory(docs.toFile());
+            } else {
+                Path home = Path.of(System.getProperty("user.home"));
+                if (Files.exists(home) && Files.isDirectory(home)) {
+                    chooser.setInitialDirectory(home.toFile());
+                }
+            }
+        }
+
+        Window owner = getScene() == null ? null : getScene().getWindow();
+        File selected = chooser.showDialog(owner);
+        if (selected == null) {
+            return;
+        }
+
+        try {
+            appSettingsService.setPdfStatementsDirectory(selected.toPath());
+            refreshPdfDestinationDisplay();
+            showWaterSettingsStatus(
+                    pdfStatusLabel,
+                    "PDF save location updated to: " + appSettingsService.getPdfStatementsDirectory()
+                            + ". Existing PDF files were not moved or deleted.",
+                    false
+            );
+        } catch (ValidationException | StorageException ex) {
+            showWaterSettingsStatus(pdfStatusLabel, ex.getMessage(), true);
+        }
+    }
+
+    private void handleOpenPdfFolder() {
+        if (statementPdfExportService == null) {
+            return;
+        }
+        try {
+            Path folder = statementPdfExportService.prepareConfiguredDestinationForOpen();
+            refreshPdfDestinationDisplay();
+            DesktopFileOpener.openDirectory(
+                    folder,
+                    err -> showWaterSettingsStatus(pdfStatusLabel, err, true)
+            );
+        } catch (PdfDestinationUnavailableException ex) {
+            refreshPdfDestinationDisplay();
+            showWaterSettingsStatus(
+                    pdfStatusLabel,
+                    ex.getMessage() + " Use \"Choose Folder\" to select another destination.",
+                    true
+            );
+        }
+    }
+
+    private void handleResetPdfFolder() {
+        try {
+            appSettingsService.resetPdfStatementsDirectoryToDefault();
+            refreshPdfDestinationDisplay();
+            showWaterSettingsStatus(
+                    pdfStatusLabel,
+                    "PDF save location reset to default: " + appSettingsService.getDefaultPdfStatementsDirectory()
+                            + ". Existing PDF files were not moved or deleted.",
+                    false
+            );
+        } catch (StorageException ex) {
+            showWaterSettingsStatus(pdfStatusLabel, "Unable to reset PDF folder: " + ex.getMessage(), true);
+        }
+    }
+
+    private void refreshPdfDestinationDisplay() {
+        if (appSettingsService == null || pdfDestinationLabel == null) {
+            return;
+        }
+        Path configured = appSettingsService.getPdfStatementsDirectory();
+        boolean isCustom = appSettingsService.isUsingCustomPdfStatementsDirectory();
+        pdfDestinationLabel.setText(
+                (isCustom ? "Custom folder: " : "Default folder: ") + configured
+        );
+        if (resetPdfFolderButton != null) {
+            resetPdfFolderButton.setDisable(!isCustom);
+        }
+        if (statementPdfExportService != null && pdfAvailabilityLabel != null) {
+            boolean available = statementPdfExportService.isConfiguredDestinationAvailable();
+            if (!available) {
+                pdfAvailabilityLabel.setText(
+                        "Configured folder is currently unavailable. Reconnect the drive/folder or choose another location before exporting PDFs."
+                );
+                pdfAvailabilityLabel.setVisible(true);
+                pdfAvailabilityLabel.setManaged(true);
+            } else {
+                pdfAvailabilityLabel.setVisible(false);
+                pdfAvailabilityLabel.setManaged(false);
+            }
+        }
     }
 
     private VBox buildDataBackupSection() {

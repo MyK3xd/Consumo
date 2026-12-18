@@ -36,10 +36,12 @@ public final class StorageConfig {
     public static final String PROP_HOME = "consumo.home";
     public static final String PROP_DATA_DIR = "consumo.data.dir";
     public static final String PROP_BACKUP_DIR = "consumo.backup.dir";
+    public static final String PROP_STATEMENTS_DIR = "consumo.statements.dir";
 
     public static final String ENV_HOME = "CONSUMO_HOME";
     public static final String ENV_DATA_DIR = "CONSUMO_DATA_DIR";
     public static final String ENV_BACKUP_DIR = "CONSUMO_BACKUP_DIR";
+    public static final String ENV_STATEMENTS_DIR = "CONSUMO_STATEMENTS_DIR";
 
     private final Path dataDirectory;
     private final Path backupDirectory;
@@ -128,6 +130,18 @@ public final class StorageConfig {
     public Path getSettingsFile() {
         Path parent = dataDirectory.getParent();
         return parent != null ? parent.resolve(SETTINGS_FILE_NAME) : dataDirectory.resolve(SETTINGS_FILE_NAME);
+    }
+
+    /**
+     * Resolves the default ready-to-print PDF statements directory
+     * ({@code %USERPROFILE%\Documents\Consumo\Statements} on Windows).
+     */
+    public static Path defaultPdfStatementsDirectory() {
+        String configured = firstNonBlank(System.getProperty(PROP_STATEMENTS_DIR), System.getenv(ENV_STATEMENTS_DIR));
+        Path path = configured != null
+                ? Path.of(configured)
+                : Path.of(System.getProperty("user.home"), "Documents", "Consumo", "Statements");
+        return path.toAbsolutePath().normalize();
     }
 
     private static String firstNonBlank(String primary, String fallback) {

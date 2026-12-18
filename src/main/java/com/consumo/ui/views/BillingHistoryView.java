@@ -3,6 +3,8 @@ package com.consumo.ui.views;
 import com.consumo.model.WaterBillStatus;
 import com.consumo.model.WaterBillingCycle;
 import com.consumo.navigation.NavDestination;
+import com.consumo.service.AppSettingsService;
+import com.consumo.service.StatementPdfExportService;
 import com.consumo.service.WaterBillingService;
 import com.consumo.storage.StorageException;
 import com.consumo.theme.ThemeManager;
@@ -32,6 +34,8 @@ import java.util.Objects;
 public final class BillingHistoryView extends VBox {
 
     private final WaterBillingService waterBillingService;
+    private final StatementPdfExportService statementPdfExportService;
+    private final AppSettingsService appSettingsService;
     private final ThemeManager themeManager;
 
     private final TextField searchField = new TextField();
@@ -40,10 +44,21 @@ public final class BillingHistoryView extends VBox {
     private final TableView<WaterBillingCycle> historyTable = new TableView<>();
 
     public BillingHistoryView(WaterBillingService waterBillingService, ThemeManager themeManager) {
+        this(waterBillingService, null, null, themeManager);
+    }
+
+    public BillingHistoryView(
+            WaterBillingService waterBillingService,
+            StatementPdfExportService statementPdfExportService,
+            AppSettingsService appSettingsService,
+            ThemeManager themeManager
+    ) {
         this.waterBillingService = Objects.requireNonNull(
                 waterBillingService,
                 "WaterBillingService must not be null."
         );
+        this.statementPdfExportService = statementPdfExportService;
+        this.appSettingsService = appSettingsService;
         this.themeManager = Objects.requireNonNull(themeManager, "ThemeManager must not be null.");
 
         getStyleClass().add("page-container");
@@ -213,7 +228,7 @@ public final class BillingHistoryView extends VBox {
         TableColumn<WaterBillingCycle, WaterBillingCycle> actionsCol = new TableColumn<>("Actions");
         actionsCol.setCellValueFactory(data -> new ReadOnlyObjectWrapper<>(data.getValue()));
         actionsCol.setSortable(false);
-        actionsCol.setMinWidth(96);
+        actionsCol.setMinWidth(statementPdfExportService != null ? 186 : 96);
         actionsCol.setCellFactory(col -> new TableCell<>() {
             @Override
             protected void updateItem(WaterBillingCycle cycle, boolean empty) {
@@ -225,8 +240,21 @@ public final class BillingHistoryView extends VBox {
                 }
                 Button openBtn = new Button("Open");
                 openBtn.getStyleClass().add("table-action-button");
+                openBtn.setMinWidth(Region.USE_PREF_SIZE);
                 openBtn.setOnAction(event -> openSnapshot(cycle));
-                setGraphic(openBtn);
+
+                if (statementPdfExportService != null && cycle.status() == WaterBillStatus.FINALIZED) {
+                    Button pdfBtn = new Button("Generate PDF");
+                    pdfBtn.getStyleClass().add("table-action-accent");
+                    pdfBtn.setMinWidth(Region.USE_PREF_SIZE);
+                    pdfBtn.setOnAction(event -> handleGeneratePdf(ownerWindow(), cycle));
+
+                    HBox buttons = new HBox(6, openBtn, pdfBtn);
+                    buttons.setAlignment(Pos.CENTER_LEFT);
+                    setGraphic(buttons);
+                } else {
+                    setGraphic(openBtn);
+                }
                 setText(null);
             }
         });
@@ -245,11 +273,27 @@ public final class BillingHistoryView extends VBox {
     }
 
     private void openSnapshot(WaterBillingCycle cycle) {
+        java.util.function.Consumer<Window> pdfHandler = statementPdfExportService == null
+                ? null
+                : dialogWindow -> handleGeneratePdf(dialogWindow, cycle);
         WaterBillingDialogs.showFinalizedBillSnapshotDialog(
                 ownerWindow(),
                 themeManager,
                 cycle,
-                waterBillingService.getReadingCorrectionsForBill(cycle.billId())
+                waterBillingService.getReadingCorrectionsForBill(cycle.billId()),
+                pdfHandler
+        );
+    }
+
+    private void handleGeneratePdf(Window owner, WaterBillingCycle cycle) {
+        StatementPdfExportWorkflow.runExport(
+                owner,
+                themeManager,
+                statementPdfExportService,
+                appSettingsService,
+                cycle,
+                this::showSuccess,
+                this::showError
         );
     }
 
@@ -266,6 +310,14 @@ public final class BillingHistoryView extends VBox {
         Label placeholder = new Label(msg);
         placeholder.getStyleClass().add("form-helper");
         historyTable.setPlaceholder(placeholder);
+    }
+
+    private void showSuccess(String message) {
+        feedbackLabel.setText(message);
+        feedbackLabel.getStyleClass().removeAll("settings-status-success", "settings-status-error");
+        feedbackLabel.getStyleClass().add("settings-status-success");
+        feedbackLabel.setVisible(true);
+        feedbackLabel.setManaged(true);
     }
 
     private void showError(String message) {

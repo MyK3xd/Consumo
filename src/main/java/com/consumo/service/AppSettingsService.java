@@ -1,7 +1,10 @@
 package com.consumo.service;
 
 import com.consumo.storage.AppPreferencesStore;
+import com.consumo.storage.StorageConfig;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -12,9 +15,18 @@ import java.util.Objects;
 public final class AppSettingsService {
 
     private final AppPreferencesStore preferencesStore;
+    private final Path defaultPdfStatementsDirectory;
 
     public AppSettingsService(AppPreferencesStore preferencesStore) {
+        this(preferencesStore, StorageConfig.defaultPdfStatementsDirectory());
+    }
+
+    public AppSettingsService(AppPreferencesStore preferencesStore, Path defaultPdfStatementsDirectory) {
         this.preferencesStore = Objects.requireNonNull(preferencesStore, "AppPreferencesStore must not be null.");
+        this.defaultPdfStatementsDirectory = Objects.requireNonNull(
+                defaultPdfStatementsDirectory,
+                "Default PDF statements directory must not be null."
+        ).toAbsolutePath().normalize();
     }
 
     /**
@@ -85,5 +97,52 @@ public final class AppSettingsService {
             return;
         }
         preferencesStore.addRememberedProviderItemDescriptions(descriptions);
+    }
+
+    /**
+     * Returns the default PDF statements folder ({@code %USERPROFILE%\Documents\Consumo\Statements}).
+     */
+    public Path getDefaultPdfStatementsDirectory() {
+        return defaultPdfStatementsDirectory;
+    }
+
+    /**
+     * Returns the currently configured PDF statements folder (custom if set, otherwise default).
+     */
+    public Path getPdfStatementsDirectory() {
+        return preferencesStore.loadCustomPdfStatementsDirectory().orElse(defaultPdfStatementsDirectory);
+    }
+
+    /**
+     * Returns {@code true} if the user has selected a custom PDF statements save folder.
+     */
+    public boolean isUsingCustomPdfStatementsDirectory() {
+        return preferencesStore.loadCustomPdfStatementsDirectory().isPresent();
+    }
+
+    /**
+     * Persists a custom PDF statements destination directory without moving or deleting
+     * any existing PDF files.
+     */
+    public void setPdfStatementsDirectory(Path directory) {
+        if (directory == null) {
+            throw new ValidationException("Please choose a valid folder for PDF statements.");
+        }
+        Path normalized = directory.toAbsolutePath().normalize();
+        if (!Files.exists(normalized) || !Files.isDirectory(normalized)) {
+            throw new ValidationException("Selected destination does not exist or is not a folder: " + normalized);
+        }
+        if (!Files.isWritable(normalized)) {
+            throw new ValidationException("Selected folder is not writable: " + normalized);
+        }
+        preferencesStore.saveCustomPdfStatementsDirectory(normalized);
+    }
+
+    /**
+     * Resets the PDF statements save destination to the default folder without moving or
+     * deleting any previously exported PDF files.
+     */
+    public void resetPdfStatementsDirectoryToDefault() {
+        preferencesStore.clearCustomPdfStatementsDirectory();
     }
 }

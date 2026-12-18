@@ -9,6 +9,7 @@ import com.consumo.model.HouseholdWaterStatement;
 import com.consumo.model.MeterReadingCorrection;
 import com.consumo.model.ProviderBillItem;
 import com.consumo.model.ProviderBillItemType;
+import com.consumo.model.WaterBillStatus;
 import com.consumo.model.WaterBillingCycle;
 import com.consumo.model.WaterRateEntry;
 import com.consumo.service.ValidationException;
@@ -477,13 +478,40 @@ final class WaterBillingDialogs {
             WaterBillingCycle cycle,
             List<MeterReadingCorrection> readingCorrections
     ) {
+        showFinalizedBillSnapshotDialog(owner, themeManager, cycle, readingCorrections, null);
+    }
+
+    static void showFinalizedBillSnapshotDialog(
+            Window owner,
+            ThemeManager themeManager,
+            WaterBillingCycle cycle,
+            List<MeterReadingCorrection> readingCorrections,
+            java.util.function.Consumer<Window> onGeneratePdf
+    ) {
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(owner);
         dialog.setTitle("Water Bill Snapshot — " + cycle.billId());
         dialog.setHeaderText(cycle.billId() + "  •  Period " + cycle.billingPeriodLabel()
                 + "  (" + cycle.previousReadingDate() + " to " + cycle.currentReadingDate() + ")");
         themeManager.applyToDialog(dialog);
-        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+
+        if (onGeneratePdf != null && cycle.status() == WaterBillStatus.FINALIZED) {
+            ButtonType generatePdfType = new ButtonType("Generate PDF", ButtonBar.ButtonData.LEFT);
+            dialog.getDialogPane().getButtonTypes().addAll(generatePdfType, ButtonType.CLOSE);
+            Button pdfBtn = (Button) dialog.getDialogPane().lookupButton(generatePdfType);
+            if (pdfBtn != null) {
+                pdfBtn.getStyleClass().add("settings-button-primary");
+                pdfBtn.addEventFilter(ActionEvent.ACTION, event -> {
+                    event.consume();
+                    Window dialogWindow = dialog.getDialogPane().getScene() == null
+                            ? owner
+                            : dialog.getDialogPane().getScene().getWindow();
+                    onGeneratePdf.accept(dialogWindow);
+                });
+            }
+        } else {
+            dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        }
 
         VBox body = new VBox(14);
         body.setPrefWidth(560);

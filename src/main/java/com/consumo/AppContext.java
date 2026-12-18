@@ -8,6 +8,7 @@ import com.consumo.repository.WaterRateRepository;
 import com.consumo.repository.WaterReadingCorrectionRepository;
 import com.consumo.service.AppSettingsService;
 import com.consumo.service.ConsumerService;
+import com.consumo.service.StatementPdfExportService;
 import com.consumo.service.UtilityAssignmentService;
 import com.consumo.service.WaterBillingService;
 import com.consumo.service.WaterRateService;
@@ -41,6 +42,7 @@ public final class AppContext {
     private final UtilityAssignmentService utilityAssignmentService;
     private final WaterRateService waterRateService;
     private final WaterBillingService waterBillingService;
+    private final StatementPdfExportService statementPdfExportService;
     private final BackupService backupService;
 
     private AppContext(StorageConfig storageConfig) {
@@ -92,6 +94,7 @@ public final class AppContext {
                 appSettingsService,
                 billingTransaction
         );
+        this.statementPdfExportService = new StatementPdfExportService(appSettingsService);
         this.backupService = new BackupService(storageConfig, () -> {
             csvConsumerRepo.reload();
             csvUtilityRepo.reload();
@@ -155,6 +158,10 @@ public final class AppContext {
 
     public WaterBillingService getWaterBillingService() {
         return waterBillingService;
+    }
+
+    public StatementPdfExportService getStatementPdfExportService() {
+        return statementPdfExportService;
     }
 
     public BackupService getBackupService() {
