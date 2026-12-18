@@ -1,6 +1,7 @@
 package com.consumo.ui.views;
 
 import com.consumo.navigation.NavDestination;
+import com.consumo.service.AppSettingsService;
 import com.consumo.service.WaterBillingService;
 import com.consumo.service.WaterRateService;
 import com.consumo.theme.ThemeManager;
@@ -28,17 +29,24 @@ public final class BillGenerationView extends VBox {
     public BillGenerationView(
             WaterRateService waterRateService,
             WaterBillingService waterBillingService,
+            AppSettingsService appSettingsService,
             ThemeManager themeManager
     ) {
         Objects.requireNonNull(waterRateService, "WaterRateService must not be null.");
         Objects.requireNonNull(waterBillingService, "WaterBillingService must not be null.");
+        Objects.requireNonNull(appSettingsService, "AppSettingsService must not be null.");
         Objects.requireNonNull(themeManager, "ThemeManager must not be null.");
 
         getStyleClass().add("page-container");
         setFillWidth(true);
 
         VBox header = buildHeader();
-        this.waterBillingPane = new WaterBillingPane(waterRateService, waterBillingService, themeManager);
+        this.waterBillingPane = new WaterBillingPane(
+                waterRateService,
+                waterBillingService,
+                appSettingsService,
+                themeManager
+        );
 
         Node electricityPlaceholder = buildSubPlaceholder(
                 "Electricity Billing",

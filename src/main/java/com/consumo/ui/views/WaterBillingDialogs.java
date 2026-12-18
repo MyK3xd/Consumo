@@ -7,6 +7,8 @@ import com.consumo.model.Consumer;
 import com.consumo.model.HouseholdWaterChargeLine;
 import com.consumo.model.HouseholdWaterStatement;
 import com.consumo.model.MeterReadingCorrection;
+import com.consumo.model.ProviderBillItem;
+import com.consumo.model.ProviderBillItemType;
 import com.consumo.model.WaterBillingCycle;
 import com.consumo.model.WaterRateEntry;
 import com.consumo.service.ValidationException;
@@ -269,6 +271,129 @@ final class WaterBillingDialogs {
     }
 
     /**
+     * Dialog for adding or editing a custom line item (Charge or Deduction) on the
+     * water service provider's bill. When {@code rememberedDescriptions} is non-empty,
+     * users may pick a remembered description or enter/edit a new one; amounts are
+     * never pre-filled for new items.
+     */
+    static Optional<ProviderBillItem> showProviderBillItemDialog(
+            Window owner,
+            ThemeManager themeManager,
+            List<String> rememberedDescriptions,
+            ProviderBillItem existingItem
+    ) {
+        boolean editing = existingItem != null;
+        Dialog<ProviderBillItem> dialog = new Dialog<>();
+        dialog.initOwner(owner);
+        dialog.setTitle(editing ? "Edit Provider Bill Item" : "Add Provider Bill Item");
+        dialog.setHeaderText(editing
+                ? "Update custom provider bill item"
+                : "Add a custom charge or deduction from the water service provider's bill");
+        themeManager.applyToDialog(dialog);
+
+        ButtonType saveType = new ButtonType(editing ? "Save Item" : "Add Item", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(saveType, ButtonType.CANCEL);
+
+        boolean useRememberedCombo = rememberedDescriptions != null && !rememberedDescriptions.isEmpty();
+        ComboBox<String> descCombo = new ComboBox<>();
+        TextField descField = new TextField();
+
+        if (useRememberedCombo) {
+            descCombo.setEditable(true);
+            descCombo.getItems().setAll(rememberedDescriptions);
+            descCombo.setPromptText("Select remembered or type description");
+            descCombo.getStyleClass().add("settings-combo");
+            descCombo.setMaxWidth(Double.MAX_VALUE);
+            if (editing) {
+                descCombo.getEditor().setText(existingItem.description());
+                descCombo.setValue(existingItem.description());
+            }
+        } else {
+            descField.setPromptText("e.g., Maintenance Fee, Adjustment");
+            descField.getStyleClass().add("form-input");
+            descField.setMaxWidth(Double.MAX_VALUE);
+            if (editing) {
+                descField.setText(existingItem.description());
+            }
+        }
+
+        TextField amountField = new TextField(editing ? existingItem.amount().toPlainString() : "");
+        amountField.setPromptText("Enter amount for this cycle (e.g., 50.00)");
+        amountField.getStyleClass().add("form-input");
+
+        ComboBox<ProviderBillItemType> typeCombo = new ComboBox<>();
+        typeCombo.getItems().setAll(ProviderBillItemType.CHARGE, ProviderBillItemType.DEDUCTION);
+        typeCombo.getSelectionModel().select(editing ? existingItem.type() : ProviderBillItemType.CHARGE);
+        typeCombo.getStyleClass().add("settings-combo");
+        typeCombo.setConverter(new javafx.util.StringConverter<>() {
+            @Override
+            public String toString(ProviderBillItemType type) {
+                return type == null ? "" : formatProviderBillItemType(type);
+            }
+
+            @Override
+            public ProviderBillItemType fromString(String s) {
+                return null;
+            }
+        });
+
+        Label helper = new Label("Provider bill items apply only to the provider bill and owner reconciliation — never automatically to household statements.");
+        helper.getStyleClass().add("form-helper");
+        helper.setWrapText(true);
+
+        Label errorLabel = new Label();
+        errorLabel.getStyleClass().add("settings-status-error");
+        errorLabel.setWrapText(true);
+        errorLabel.setVisible(false);
+        errorLabel.setManaged(false);
+
+        GridPane grid = new GridPane();
+        grid.setHgap(12);
+        grid.setVgap(10);
+        grid.add(label("Description *"), 0, 0);
+        grid.add(useRememberedCombo ? descCombo : descField, 1, 0);
+        grid.add(label("Amount (₱) *"), 0, 1);
+        grid.add(amountField, 1, 1);
+        grid.add(label("Item Type *"), 0, 2);
+        grid.add(typeCombo, 1, 2);
+
+        VBox content = new VBox(12, grid, helper, errorLabel);
+        content.setPrefWidth(460);
+        content.setPadding(new Insets(10, 4, 4, 4));
+        dialog.getDialogPane().setContent(content);
+
+        final ProviderBillItem[] holder = new ProviderBillItem[1];
+        Button okBtn = (Button) dialog.getDialogPane().lookupButton(saveType);
+        okBtn.getStyleClass().add("settings-button-primary");
+        okBtn.addEventFilter(ActionEvent.ACTION, event -> {
+            String rawDesc = useRememberedCombo
+                    ? (descCombo.getEditor().getText() != null ? descCombo.getEditor().getText() : descCombo.getValue())
+                    : descField.getText();
+            String desc = rawDesc == null ? "" : rawDesc.trim();
+            if (desc.isEmpty()) {
+                showFeedback(errorLabel, "Item description is required.", true);
+                event.consume();
+                return;
+            }
+            BigDecimal amount;
+            try {
+                amount = new BigDecimal(amountField.getText().trim());
+                if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new NumberFormatException();
+                }
+            } catch (Exception ex) {
+                showFeedback(errorLabel, "Enter a valid positive amount greater than zero.", true);
+                event.consume();
+                return;
+            }
+            holder[0] = new ProviderBillItem(desc, amount, typeCombo.getValue());
+        });
+
+        dialog.setResultConverter(btn -> btn == saveType ? holder[0] : null);
+        return dialog.showAndWait();
+    }
+
+    /**
      * Displays a concise, paper-saving household water statement slip containing ONLY
      * household-relevant information (no provider breakdown, no VAT line, no owner reconciliation).
      */
@@ -396,10 +521,35 @@ final class WaterBillingDialogs {
         recHeading.getStyleClass().add("settings-group-label");
         recCard.getChildren().addAll(
                 recHeading,
+                lineRow("Water Service Provider", cycle.providerBill().providerName(), false),
                 lineRow("Basic Charges", "₱" + cycle.providerBill().basicCharges().toPlainString(), false),
                 lineRow("Environmental Charges", "₱" + cycle.providerBill().environmentalCharges().toPlainString(), false),
+                lineRow("Sewer Charge", "₱" + cycle.providerBill().sewerCharge().toPlainString(), false),
                 lineRow("S.C. Discount", "−₱" + cycle.providerBill().seniorCitizenDiscount().toPlainString(), false),
-                lineRow("Provider Subtotal (incl. VAT)", "₱" + cycle.providerBill().providerSubtotal().toPlainString(), true),
+                lineRow("VAT", "₱" + cycle.providerBill().vat().toPlainString(), false)
+        );
+        for (ProviderBillItem item : cycle.providerBill().customItems()) {
+            String prefix = item.type() == ProviderBillItemType.DEDUCTION ? "−₱" : "+₱";
+            recCard.getChildren().add(lineRow(
+                    item.description() + " (" + formatProviderBillItemType(item.type()) + ")",
+                    prefix + item.amount().toPlainString(),
+                    false
+            ));
+        }
+        recCard.getChildren().addAll(
+                lineRow("Calculated Breakdown", "₱" + cycle.providerBill().calculatedBreakdownTotal().toPlainString(), false),
+                lineRow("Provider Subtotal", "₱" + cycle.providerBill().providerSubtotal().toPlainString(), true)
+        );
+        if (cycle.providerBill().hasSubtotalDiscrepancy()) {
+            BigDecimal diff = cycle.providerBill().subtotalDiscrepancy();
+            String sign = diff.compareTo(BigDecimal.ZERO) > 0 ? "+" : "−";
+            recCard.getChildren().add(lineRow(
+                    "Subtotal Discrepancy (Entered vs. Breakdown)",
+                    sign + "₱" + diff.abs().toPlainString(),
+                    false
+            ));
+        }
+        recCard.getChildren().addAll(
                 new Separator(),
                 lineRow("Total Household Collections", "₱" + cycle.reconciliation().totalHouseholdCollections().toPlainString(), false),
                 lineRow("Owner's Remaining Responsibility", "₱" + cycle.reconciliation().ownerRemainingResponsibility().toPlainString(), true)
@@ -509,6 +659,13 @@ final class WaterBillingDialogs {
         return switch (method) {
             case EQUAL -> "Equal Distribution";
             case CONSUMPTION_BASED -> "Consumption-Based";
+        };
+    }
+
+    static String formatProviderBillItemType(ProviderBillItemType type) {
+        return switch (type) {
+            case CHARGE -> "Charge";
+            case DEDUCTION -> "Deduction";
         };
     }
 

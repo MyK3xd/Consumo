@@ -6,6 +6,7 @@ import com.consumo.model.Consumer;
 import com.consumo.model.HouseholdWaterStatement;
 import com.consumo.model.MeterReadingCorrection;
 import com.consumo.model.MeterReadingCorrectionInput;
+import com.consumo.model.ProviderBillItem;
 import com.consumo.model.UtilityAssignment;
 import com.consumo.model.UtilityType;
 import com.consumo.model.WaterBillStatus;
@@ -234,7 +235,7 @@ public final class WaterBillingService {
             );
         }
 
-        return transactionCoordinator.execute(() -> {
+        WaterBillingCycle saved = transactionCoordinator.execute(() -> {
             String billId = billingRepository.nextBillId();
             WaterBillingCycle finalized = WaterBillingCalculator.calculate(
                     request,
@@ -245,14 +246,24 @@ public final class WaterBillingService {
                     WaterBillStatus.FINALIZED,
                     finalizedDate
             );
-            WaterBillingCycle saved = billingRepository.save(finalized);
+            WaterBillingCycle persisted = billingRepository.save(finalized);
 
             List<MeterReadingCorrection> toSave = buildCorrectionsToPersist(request, billId, finalizedDate);
             if (!toSave.isEmpty()) {
                 correctionRepository.saveAll(toSave);
             }
-            return saved;
+            return persisted;
         });
+
+        // Remember custom provider bill item descriptions (descriptions only, never amounts) if enabled
+        if (!saved.providerBill().customItems().isEmpty()) {
+            List<String> descriptions = saved.providerBill().customItems().stream()
+                    .map(ProviderBillItem::description)
+                    .toList();
+            settingsService.rememberProviderItemDescriptions(descriptions);
+        }
+
+        return saved;
     }
 
     public List<WaterBillingCycle> getAllFinalizedBills() {

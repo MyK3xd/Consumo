@@ -1,5 +1,5 @@
 module com.consumo {
-    requires javafx.controls;
+    requires transitive javafx.controls;
 
     exports com.consumo;
     exports com.consumo.backup;

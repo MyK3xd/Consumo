@@ -6,6 +6,7 @@ import com.consumo.backup.BackupService;
 import com.consumo.backup.RestoreResult;
 import com.consumo.navigation.NavDestination;
 import com.consumo.service.AppSettingsService;
+import com.consumo.service.ValidationException;
 import com.consumo.storage.StorageConfig;
 import com.consumo.storage.StorageException;
 import com.consumo.theme.AppTheme;
@@ -18,6 +19,7 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -213,49 +215,119 @@ public final class SettingsView extends ScrollPane {
         Label sectionTitle = new Label("Water Billing");
         sectionTitle.getStyleClass().add("settings-section-title");
 
+        Label statusLabel = new Label();
+        statusLabel.setWrapText(true);
+        statusLabel.setVisible(false);
+        statusLabel.setManaged(false);
+
+        // 1. Default Water Service Provider Name
+        Label providerHeading = new Label("DEFAULT WATER SERVICE PROVIDER");
+        providerHeading.getStyleClass().add("settings-group-label");
+
+        TextField providerNameField = new TextField(appSettingsService.getDefaultWaterProviderName());
+        providerNameField.setPromptText("e.g., Laguna Water, Manila Water, Maynilad");
+        providerNameField.getStyleClass().add("form-input");
+        providerNameField.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(providerNameField, Priority.ALWAYS);
+
+        Button saveProviderButton = new Button("Save Provider");
+        saveProviderButton.getStyleClass().add("settings-button-secondary");
+        saveProviderButton.setMinWidth(Region.USE_PREF_SIZE);
+        saveProviderButton.setOnAction(event -> {
+            try {
+                appSettingsService.setDefaultWaterProviderName(providerNameField.getText());
+                providerNameField.setText(appSettingsService.getDefaultWaterProviderName());
+                showWaterSettingsStatus(
+                        statusLabel,
+                        "Default water service provider saved as \"" + appSettingsService.getDefaultWaterProviderName()
+                                + "\". Existing finalized bills retain their original provider names.",
+                        false
+                );
+            } catch (ValidationException | StorageException ex) {
+                showWaterSettingsStatus(statusLabel, ex.getMessage(), true);
+            }
+        });
+
+        HBox providerRow = new HBox(10, providerNameField, saveProviderButton);
+        providerRow.setAlignment(Pos.CENTER_LEFT);
+        VBox providerBox = new VBox(6, providerHeading, providerRow);
+        providerBox.getStyleClass().add("settings-path-box");
+        providerBox.setMaxWidth(Double.MAX_VALUE);
+
+        // 2. Automatically Fill Previous Meter Readings (and Reading Date)
         CheckBox autoFillCheck = new CheckBox("Automatically Fill Previous Meter Readings");
         autoFillCheck.getStyleClass().add("form-checkbox");
         autoFillCheck.setWrapText(true);
         autoFillCheck.setSelected(appSettingsService.isAutoFillPreviousReadingsEnabled());
 
         Label settingDescription = new Label(
-                "Automatically use the latest finalized meter readings as previous readings when creating a new water billing cycle."
+                "Automatically use the latest finalized meter readings and reading date as previous values when creating a new water billing cycle."
         );
         settingDescription.getStyleClass().add("settings-section-description");
         settingDescription.setWrapText(true);
 
-        Label statusLabel = new Label();
-        statusLabel.setWrapText(true);
-        statusLabel.setVisible(false);
-        statusLabel.setManaged(false);
-
         autoFillCheck.selectedProperty().addListener((obs, oldVal, newVal) -> {
             try {
                 appSettingsService.setAutoFillPreviousReadingsEnabled(newVal);
-                statusLabel.setText(newVal
-                        ? "Enabled: New water billing cycles will automatically carry forward previous readings from the latest finalized cycle."
-                        : "Disabled: Previous meter readings will be entered manually.");
-                statusLabel.getStyleClass().removeAll("settings-status-success", "settings-status-error");
-                statusLabel.getStyleClass().add("settings-status-success");
-                statusLabel.setVisible(true);
-                statusLabel.setManaged(true);
+                showWaterSettingsStatus(
+                        statusLabel,
+                        newVal
+                                ? "Enabled: New water billing cycles will automatically carry forward previous meter readings and reading date from the latest finalized cycle."
+                                : "Disabled: Previous meter readings and reading date will be entered manually.",
+                        false
+                );
             } catch (StorageException ex) {
-                statusLabel.setText("Unable to save setting: " + ex.getMessage());
-                statusLabel.getStyleClass().removeAll("settings-status-success", "settings-status-error");
-                statusLabel.getStyleClass().add("settings-status-error");
-                statusLabel.setVisible(true);
-                statusLabel.setManaged(true);
+                showWaterSettingsStatus(statusLabel, "Unable to save setting: " + ex.getMessage(), true);
             }
         });
 
-        VBox toggleBox = new VBox(6, autoFillCheck, settingDescription);
-        toggleBox.getStyleClass().add("settings-path-box");
-        toggleBox.setMaxWidth(Double.MAX_VALUE);
+        VBox autoFillBox = new VBox(6, autoFillCheck, settingDescription);
+        autoFillBox.getStyleClass().add("settings-path-box");
+        autoFillBox.setMaxWidth(Double.MAX_VALUE);
 
-        VBox section = new VBox(sectionTitle, toggleBox, statusLabel);
+        // 3. Remember Custom Provider Bill Items
+        CheckBox rememberProviderItemsCheck = new CheckBox("Remember Custom Provider Bill Items");
+        rememberProviderItemsCheck.getStyleClass().add("form-checkbox");
+        rememberProviderItemsCheck.setWrapText(true);
+        rememberProviderItemsCheck.setSelected(appSettingsService.isRememberCustomProviderItemsEnabled());
+
+        Label rememberDescription = new Label(
+                "Remember custom provider bill item descriptions so they can be reused in future billing cycles."
+        );
+        rememberDescription.getStyleClass().add("settings-section-description");
+        rememberDescription.setWrapText(true);
+
+        rememberProviderItemsCheck.selectedProperty().addListener((obs, oldVal, newVal) -> {
+            try {
+                appSettingsService.setRememberCustomProviderItemsEnabled(newVal);
+                showWaterSettingsStatus(
+                        statusLabel,
+                        newVal
+                                ? "Enabled: Custom provider bill item descriptions will be remembered for reuse (amounts are always entered per cycle)."
+                                : "Disabled: Remembered custom provider item descriptions will not be offered. Historical finalized bills remain intact.",
+                        false
+                );
+            } catch (StorageException ex) {
+                showWaterSettingsStatus(statusLabel, "Unable to save setting: " + ex.getMessage(), true);
+            }
+        });
+
+        VBox rememberBox = new VBox(6, rememberProviderItemsCheck, rememberDescription);
+        rememberBox.getStyleClass().add("settings-path-box");
+        rememberBox.setMaxWidth(Double.MAX_VALUE);
+
+        VBox section = new VBox(sectionTitle, providerBox, autoFillBox, rememberBox, statusLabel);
         section.getStyleClass().add("settings-section");
         section.setMaxWidth(Double.MAX_VALUE);
         return section;
+    }
+
+    private static void showWaterSettingsStatus(Label label, String message, boolean isError) {
+        label.setText(message);
+        label.getStyleClass().removeAll("settings-status-success", "settings-status-error");
+        label.getStyleClass().add(isError ? "settings-status-error" : "settings-status-success");
+        label.setVisible(true);
+        label.setManaged(true);
     }
 
     private VBox buildDataBackupSection() {

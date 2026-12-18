@@ -4,6 +4,8 @@ import com.consumo.model.AdditionalChargeAllocation;
 import com.consumo.model.AllocationMethod;
 import com.consumo.model.HouseholdWaterChargeLine;
 import com.consumo.model.HouseholdWaterStatement;
+import com.consumo.model.ProviderBillItem;
+import com.consumo.model.ProviderBillItemType;
 import com.consumo.model.ProviderWaterBill;
 import com.consumo.model.WaterBillStatus;
 import com.consumo.model.WaterBillingCycle;
@@ -11,6 +13,7 @@ import com.consumo.model.WaterReconciliation;
 import com.consumo.repository.WaterBillingRepository;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -31,6 +34,30 @@ import java.util.regex.Pattern;
  * across {@code water_bills.csv}, {@code water_bill_statements.csv}, and {@code water_bill_charges.csv}.
  */
 public final class CsvWaterBillingRepository implements WaterBillingRepository {
+
+    public static final List<String> LEGACY_BILLS_HEADER = List.of(
+            "bill_id",
+            "billing_period",
+            "previous_reading_date",
+            "current_reading_date",
+            "main_prev_reading",
+            "main_curr_reading",
+            "main_consumption",
+            "combined_household_consumption",
+            "unaccounted_water",
+            "exceeds_main_flag",
+            "applied_rate",
+            "rate_overridden",
+            "basic_charges",
+            "environmental_charges",
+            "sc_discount",
+            "provider_subtotal",
+            "total_household_collections",
+            "owner_remaining_responsibility",
+            "excess_collections",
+            "status",
+            "finalized_date"
+    );
 
     public static final List<String> BILLS_HEADER = List.of(
             "bill_id",
@@ -53,7 +80,18 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
             "owner_remaining_responsibility",
             "excess_collections",
             "status",
-            "finalized_date"
+            "finalized_date",
+            "provider_name",
+            "sewer_charge",
+            "vat"
+    );
+
+    public static final List<String> PROVIDER_ITEMS_HEADER = List.of(
+            "provider_item_id",
+            "bill_id",
+            "description",
+            "item_type",
+            "amount"
     );
 
     public static final List<String> STATEMENTS_HEADER = List.of(
@@ -86,10 +124,12 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
     private static final Pattern STATEMENT_ID_PATTERN = Pattern.compile("^WS(\\d+)$");
     private static final Pattern CHARGE_ID_PATTERN = Pattern.compile("^AC(\\d+)$");
     private static final Pattern ALLOC_ROW_ID_PATTERN = Pattern.compile("^CA(\\d+)$");
+    private static final Pattern PROVIDER_ITEM_ID_PATTERN = Pattern.compile("^PI(\\d+)$");
 
     private final Path billsFile;
     private final Path statementsFile;
     private final Path chargesFile;
+    private final Path providerItemsFile;
     private final BiConsumer<Path, String> fileWriter;
     private final MultiFileTransaction internalTransaction;
 
@@ -107,16 +147,17 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
         this.billsFile = config.getWaterBillsFile();
         this.statementsFile = config.getWaterBillStatementsFile();
         this.chargesFile = config.getWaterBillChargesFile();
+        this.providerItemsFile = config.getWaterBillProviderItemsFile();
         this.fileWriter = Objects.requireNonNull(fileWriter, "File writer must not be null.");
         this.internalTransaction = new MultiFileTransaction(
-                List.of(billsFile, statementsFile, chargesFile),
+                List.of(billsFile, statementsFile, chargesFile, providerItemsFile),
                 this::reload
         );
         reload();
     }
 
     public synchronized void reload() {
-        LoadedWaterData data = loadAndValidateInternal(billsFile, statementsFile, chargesFile);
+        LoadedWaterData data = loadAndValidateInternal(billsFile, statementsFile, chargesFile, providerItemsFile);
         cachedCycles = List.copyOf(data.cycles());
         highestBillSeq = Math.max(highestBillSeq, data.maxBillSeq());
         highestStatementSeq = Math.max(highestStatementSeq, data.maxStatementSeq());
@@ -207,15 +248,26 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
             Path statementsFile,
             Path chargesFile
     ) {
-        return loadAndValidateInternal(billsFile, statementsFile, chargesFile).cycles();
+        return loadAndValidateInternal(billsFile, statementsFile, chargesFile, null).cycles();
+    }
+
+    public static List<WaterBillingCycle> loadAndValidateFiles(
+            Path billsFile,
+            Path statementsFile,
+            Path chargesFile,
+            Path providerItemsFile
+    ) {
+        return loadAndValidateInternal(billsFile, statementsFile, chargesFile, providerItemsFile).cycles();
     }
 
     private void writeAll(List<WaterBillingCycle> cycles) {
         List<List<String>> billRows = new ArrayList<>();
         List<List<String>> statementRows = new ArrayList<>();
         List<List<String>> chargeRows = new ArrayList<>();
+        List<List<String>> providerItemRows = new ArrayList<>();
 
         int allocRowCounter = 1;
+        int providerItemCounter = 1;
         for (WaterBillingCycle cycle : cycles) {
             billRows.add(List.of(
                     cycle.billId(),
@@ -238,8 +290,22 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
                     cycle.reconciliation().ownerRemainingResponsibility().toPlainString(),
                     cycle.reconciliation().excessCollections().toPlainString(),
                     cycle.status().name(),
-                    cycle.finalizedDate() == null ? "" : cycle.finalizedDate().toString()
+                    cycle.finalizedDate() == null ? "" : cycle.finalizedDate().toString(),
+                    cycle.providerBill().providerName(),
+                    cycle.providerBill().sewerCharge().toPlainString(),
+                    cycle.providerBill().vat().toPlainString()
             ));
+
+            for (ProviderBillItem item : cycle.providerBill().customItems()) {
+                String itemId = String.format("PI%04d", providerItemCounter++);
+                providerItemRows.add(List.of(
+                        itemId,
+                        cycle.billId(),
+                        item.description(),
+                        item.type().name(),
+                        item.amount().toPlainString()
+                ));
+            }
 
             for (HouseholdWaterStatement s : cycle.householdStatements()) {
                 statementRows.add(List.of(
@@ -278,11 +344,13 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
         String billsDoc = CsvCodec.formatDocument(BILLS_HEADER, billRows);
         String statementsDoc = CsvCodec.formatDocument(STATEMENTS_HEADER, statementRows);
         String chargesDoc = CsvCodec.formatDocument(CHARGES_HEADER, chargeRows);
+        String providerItemsDoc = CsvCodec.formatDocument(PROVIDER_ITEMS_HEADER, providerItemRows);
 
         internalTransaction.execute(() -> {
             fileWriter.accept(billsFile, billsDoc);
             fileWriter.accept(statementsFile, statementsDoc);
             fileWriter.accept(chargesFile, chargesDoc);
+            fileWriter.accept(providerItemsFile, providerItemsDoc);
             return null;
         });
     }
@@ -290,11 +358,18 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
     private static LoadedWaterData loadAndValidateInternal(
             Path billsFile,
             Path statementsFile,
-            Path chargesFile
+            Path chargesFile,
+            Path providerItemsFile
     ) {
-        List<List<String>> billRows = CsvFileSupport.readAndValidateDataRows(billsFile, BILLS_HEADER);
+        List<List<String>> billRows = CsvFileSupport.readAndValidateDataRowsWithAcceptedHeaders(
+                billsFile,
+                List.of(BILLS_HEADER, LEGACY_BILLS_HEADER)
+        );
         List<List<String>> statementRows = CsvFileSupport.readAndValidateDataRows(statementsFile, STATEMENTS_HEADER);
         List<List<String>> chargeRows = CsvFileSupport.readAndValidateDataRows(chargesFile, CHARGES_HEADER);
+        List<List<String>> providerItemRows = (providerItemsFile != null && Files.exists(providerItemsFile))
+                ? CsvFileSupport.readAndValidateDataRows(providerItemsFile, PROVIDER_ITEMS_HEADER)
+                : List.of();
 
         int maxBillSeq = 0;
         int maxStatementSeq = 0;
@@ -344,10 +419,24 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
             BigDecimal appliedRate = parseDecimal(row.get(10), "applied_rate", fileName, rec);
             boolean rateOverridden = Boolean.parseBoolean(row.get(11).trim());
 
+            String providerName = row.size() >= 24 && !row.get(21).isBlank()
+                    ? row.get(21).trim()
+                    : ProviderWaterBill.DEFAULT_PROVIDER_NAME;
+            BigDecimal sewerCharge = row.size() >= 24
+                    ? parseDecimal(row.get(22), "sewer_charge", fileName, rec)
+                    : BigDecimal.ZERO;
+            BigDecimal vat = row.size() >= 24
+                    ? parseDecimal(row.get(23), "vat", fileName, rec)
+                    : BigDecimal.ZERO;
+
             ProviderWaterBill providerBill = new ProviderWaterBill(
+                    providerName,
                     parseDecimal(row.get(12), "basic_charges", fileName, rec),
                     parseDecimal(row.get(13), "environmental_charges", fileName, rec),
+                    sewerCharge,
                     parseDecimal(row.get(14), "sc_discount", fileName, rec),
+                    vat,
+                    List.of(),
                     parseDecimal(row.get(15), "provider_subtotal", fileName, rec)
             );
             WaterReconciliation reconciliation = new WaterReconciliation(
@@ -504,9 +593,57 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
             statementsByBill.computeIfAbsent(billId, k -> new ArrayList<>()).add(statement);
         }
 
+        // Parse custom provider bill items grouped by billId
+        Map<String, List<ProviderBillItem>> providerItemsByBill = new LinkedHashMap<>();
+        Set<String> seenProviderItemIds = new HashSet<>();
+        for (int i = 0; i < providerItemRows.size(); i++) {
+            List<String> row = providerItemRows.get(i);
+            int rec = i + 2;
+            String fileName = providerItemsFile.getFileName().toString();
+
+            String itemId = row.get(0).trim();
+            parseSeq(itemId, PROVIDER_ITEM_ID_PATTERN, "PI0001", fileName, rec);
+            if (!seenProviderItemIds.add(itemId)) {
+                throw new StorageException("Duplicate provider_item_id '" + itemId + "' in " + fileName + " at record " + rec + ".");
+            }
+
+            String billId = row.get(1).trim();
+            if (!billHeaders.containsKey(billId)) {
+                throw new StorageException("Provider bill item '" + itemId + "' references unknown bill_id '" + billId + "' in " + fileName + " at record " + rec + ".");
+            }
+
+            String description = row.get(2).trim();
+            ProviderBillItemType itemType;
+            try {
+                itemType = ProviderBillItemType.valueOf(row.get(3).trim());
+            } catch (IllegalArgumentException ex) {
+                throw new StorageException("Invalid provider bill item_type '" + row.get(3) + "' in " + fileName + " at record " + rec + ".", ex);
+            }
+            BigDecimal amount = parseDecimal(row.get(4), "amount", fileName, rec);
+            try {
+                providerItemsByBill.computeIfAbsent(billId, k -> new ArrayList<>())
+                        .add(new ProviderBillItem(description, amount, itemType));
+            } catch (IllegalArgumentException ex) {
+                throw new StorageException("Invalid provider bill item in " + fileName + " at record " + rec + ": " + ex.getMessage(), ex);
+            }
+        }
+
         // Assemble full WaterBillingCycle snapshots
         List<WaterBillingCycle> cycles = new ArrayList<>(billHeaders.size());
         for (RawBillHeader h : billHeaders.values()) {
+            List<ProviderBillItem> customItems = providerItemsByBill.getOrDefault(h.billId(), List.of());
+            ProviderWaterBill fullProviderBill = customItems.isEmpty()
+                    ? h.providerBill()
+                    : new ProviderWaterBill(
+                            h.providerBill().providerName(),
+                            h.providerBill().basicCharges(),
+                            h.providerBill().environmentalCharges(),
+                            h.providerBill().sewerCharge(),
+                            h.providerBill().seniorCitizenDiscount(),
+                            h.providerBill().vat(),
+                            customItems,
+                            h.providerBill().providerSubtotal()
+                    );
             cycles.add(new WaterBillingCycle(
                     h.billId(),
                     h.period(),
@@ -520,7 +657,7 @@ public final class CsvWaterBillingRepository implements WaterBillingRepository {
                     h.exceedsMain(),
                     h.appliedRate(),
                     h.rateOverridden(),
-                    h.providerBill(),
+                    fullProviderBill,
                     finalChargesByBill.getOrDefault(h.billId(), List.of()),
                     statementsByBill.getOrDefault(h.billId(), List.of()),
                     h.reconciliation(),

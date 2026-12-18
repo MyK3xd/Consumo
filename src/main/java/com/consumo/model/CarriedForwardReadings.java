@@ -77,6 +77,14 @@ public record CarriedForwardReadings(
         return Optional.ofNullable(mainMeterPreviousReading);
     }
 
+    /**
+     * Returns the previous reading date carried forward from the latest finalized billing cycle
+     * (that cycle's current reading date), or empty if auto-fill is disabled or no finalized cycle exists.
+     */
+    public Optional<LocalDate> previousReadingDate() {
+        return autoFillEnabled ? Optional.ofNullable(latestReadingDate) : Optional.empty();
+    }
+
     public Optional<BigDecimal> readingForConsumer(String consumerId) {
         if (consumerId == null || consumerId.isBlank()) {
             return Optional.empty();

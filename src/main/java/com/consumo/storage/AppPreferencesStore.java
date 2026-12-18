@@ -1,23 +1,34 @@
 package com.consumo.storage;
 
+import com.consumo.model.ProviderWaterBill;
+
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 
 /**
- * Persists lightweight UI preferences (such as the active theme ID) in a portable
- * UTF-8 {@code settings.properties} file alongside Consumo's data folder.
+ * Persists lightweight UI and billing preferences in a portable UTF-8 {@code settings.properties}
+ * file alongside Consumo's data folder.
  */
 public final class AppPreferencesStore {
 
     private static final String KEY_THEME = "theme";
     private static final String KEY_AUTO_FILL_PREV_READINGS = "water.auto_fill_previous_readings";
+    private static final String KEY_WATER_PROVIDER_NAME = "water.provider_name";
+    private static final String KEY_REMEMBER_CUSTOM_PROVIDER_ITEMS = "water.remember_custom_provider_items";
+    private static final String KEY_REMEMBERED_PROVIDER_ITEM_DESCRIPTIONS = "water.remembered_provider_item_descriptions";
 
     private final Path settingsFile;
 
@@ -52,7 +63,7 @@ public final class AppPreferencesStore {
     }
 
     /**
-     * Returns whether automatic carry-forward of previous water meter readings is enabled.
+     * Returns whether automatic carry-forward of previous water meter readings and reading date is enabled.
      * Defaults to {@code false} (OFF) for new and existing installations when not explicitly saved.
      */
     public synchronized boolean isAutoFillPreviousReadingsEnabled() {
@@ -62,10 +73,127 @@ public final class AppPreferencesStore {
     }
 
     /**
-     * Atomically saves the automatic previous-reading carry-forward preference.
+     * Atomically saves the automatic previous-reading (and date) carry-forward preference.
      */
     public synchronized void setAutoFillPreviousReadingsEnabled(boolean enabled) {
         saveProperty(KEY_AUTO_FILL_PREV_READINGS, Boolean.toString(enabled));
+    }
+
+    /**
+     * Returns the configured water service provider name, defaulting to {@code "Laguna Water"}.
+     */
+    public synchronized String getWaterProviderName() {
+        Properties props = loadPropertiesSafely();
+        String value = props.getProperty(KEY_WATER_PROVIDER_NAME);
+        if (value == null || value.isBlank()) {
+            return ProviderWaterBill.DEFAULT_PROVIDER_NAME;
+        }
+        return value.trim();
+    }
+
+    /**
+     * Atomically saves the default water service provider name.
+     */
+    public synchronized void setWaterProviderName(String providerName) {
+        if (providerName == null || providerName.isBlank()) {
+            throw new IllegalArgumentException("Water service provider name must not be blank.");
+        }
+        saveProperty(KEY_WATER_PROVIDER_NAME, providerName.trim());
+    }
+
+    /**
+     * Returns whether custom provider bill item descriptions should be remembered for reuse.
+     * Defaults to {@code true} (ON) when not explicitly saved.
+     */
+    public synchronized boolean isRememberCustomProviderItemsEnabled() {
+        Properties props = loadPropertiesSafely();
+        String value = props.getProperty(KEY_REMEMBER_CUSTOM_PROVIDER_ITEMS);
+        if (value == null || value.isBlank()) {
+            return true;
+        }
+        return Boolean.parseBoolean(value.trim());
+    }
+
+    /**
+     * Atomically saves the "Remember Custom Provider Bill Items" preference.
+     */
+    public synchronized void setRememberCustomProviderItemsEnabled(boolean enabled) {
+        saveProperty(KEY_REMEMBER_CUSTOM_PROVIDER_ITEMS, Boolean.toString(enabled));
+    }
+
+    /**
+     * Loads the persisted list of remembered custom provider bill item descriptions (descriptions only, never amounts).
+     */
+    public synchronized List<String> loadRememberedProviderItemDescriptions() {
+        Properties props = loadPropertiesSafely();
+        String raw = props.getProperty(KEY_REMEMBERED_PROVIDER_ITEM_DESCRIPTIONS);
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<List<String>> parsed = CsvCodec.parseDocument(raw);
+            if (parsed.isEmpty()) {
+                return List.of();
+            }
+            List<String> result = new ArrayList<>();
+            for (String item : parsed.get(0)) {
+                if (item != null && !item.isBlank()) {
+                    result.add(item.trim());
+                }
+            }
+            return List.copyOf(result);
+        } catch (StorageException ex) {
+            return List.of();
+        }
+    }
+
+    /**
+     * Merges and atomically saves unique custom provider bill item descriptions (case-insensitive dedup).
+     */
+    public synchronized void addRememberedProviderItemDescriptions(Collection<String> descriptions) {
+        if (descriptions == null || descriptions.isEmpty()) {
+            return;
+        }
+        Map<String, String> merged = new LinkedHashMap<>();
+        for (String existing : loadRememberedProviderItemDescriptions()) {
+            merged.put(existing.toLowerCase(Locale.ROOT), existing);
+        }
+        boolean changed = false;
+        for (String candidate : descriptions) {
+            if (candidate == null || candidate.isBlank()) {
+                continue;
+            }
+            String trimmed = candidate.trim();
+            String key = trimmed.toLowerCase(Locale.ROOT);
+            String previous = merged.put(key, trimmed);
+            if (!trimmed.equals(previous)) {
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return;
+        }
+        String encoded = CsvCodec.formatRow(new ArrayList<>(merged.values()));
+        saveProperty(KEY_REMEMBERED_PROVIDER_ITEM_DESCRIPTIONS, encoded);
+    }
+
+    /**
+     * Validates that a properties file (if present) is readable UTF-8 properties text.
+     */
+    public static void validateSettingsFileIfPresent(Path file) {
+        if (file == null || !Files.exists(file)) {
+            return;
+        }
+        if (!Files.isRegularFile(file) || !Files.isReadable(file)) {
+            throw new StorageException("Settings file is not readable: " + file);
+        }
+        try {
+            String raw = Files.readString(file, StandardCharsets.UTF_8);
+            Properties props = new Properties();
+            props.load(new StringReader(raw));
+        } catch (IOException | IllegalArgumentException ex) {
+            throw new StorageException("Settings file is corrupted or unreadable: " + file, ex);
+        }
     }
 
     private void saveProperty(String key, String value) {

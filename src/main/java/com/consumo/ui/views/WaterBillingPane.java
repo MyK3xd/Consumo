@@ -7,9 +7,12 @@ import com.consumo.model.CarriedReading;
 import com.consumo.model.Consumer;
 import com.consumo.model.HouseholdWaterStatement;
 import com.consumo.model.MeterReadingCorrectionInput;
+import com.consumo.model.ProviderBillItem;
+import com.consumo.model.ProviderBillItemType;
 import com.consumo.model.ProviderWaterBill;
 import com.consumo.model.SubmeterReadingInput;
 import com.consumo.model.WaterBillingCycle;
+import com.consumo.service.AppSettingsService;
 import com.consumo.service.ValidationException;
 import com.consumo.service.WaterBillingFormState;
 import com.consumo.service.WaterBillingRequest;
@@ -54,12 +57,13 @@ final class WaterBillingPane extends ScrollPane {
 
     private final WaterRateService waterRateService;
     private final WaterBillingService waterBillingService;
+    private final AppSettingsService appSettingsService;
     private final ThemeManager themeManager;
 
     private final Label defaultRateLabel = new Label();
     private final TextField periodField = new TextField(YearMonth.now().toString());
-    private final DatePicker prevDatePicker = new DatePicker(LocalDate.now().minusMonths(1));
-    private final DatePicker currDatePicker = new DatePicker(LocalDate.now());
+    private final DatePicker prevDatePicker = new DatePicker();
+    private final DatePicker currDatePicker = new DatePicker();
     private final TextField rateOverrideField = new TextField();
 
     private final TextField mainPrevField = new TextField();
@@ -74,11 +78,19 @@ final class WaterBillingPane extends ScrollPane {
 
     private CarriedForwardReadings activeCarryForward = CarriedForwardReadings.disabled();
     private BigDecimal autoFilledMainReading = null;
+    private LocalDate autoFilledPrevDate = null;
+    private String lastSyncedDefaultProvider = null;
 
+    private final TextField providerNameField = new TextField();
     private final TextField basicChargesField = new TextField("0.00");
     private final TextField envChargesField = new TextField("0.00");
+    private final TextField sewerChargeField = new TextField("0.00");
     private final TextField scDiscountField = new TextField("0.00");
+    private final TextField vatField = new TextField("0.00");
     private final TextField providerSubtotalField = new TextField("0.00");
+    private final Label calculatedBreakdownLabel = new Label("Calculated Breakdown: ₱0.00");
+    private final Label subtotalDiscrepancyLabel = new Label();
+    private final VBox providerItemsListBox = new VBox(6);
 
     private final CheckBox allocateEnvCheck = new CheckBox("Allocate Environmental Charges to selected households (Consumption-based)");
     private final FlowPane envParticipantsBox = new FlowPane(14, 8);
@@ -96,10 +108,12 @@ final class WaterBillingPane extends ScrollPane {
     WaterBillingPane(
             WaterRateService waterRateService,
             WaterBillingService waterBillingService,
+            AppSettingsService appSettingsService,
             ThemeManager themeManager
     ) {
         this.waterRateService = Objects.requireNonNull(waterRateService, "WaterRateService must not be null.");
         this.waterBillingService = Objects.requireNonNull(waterBillingService, "WaterBillingService must not be null.");
+        this.appSettingsService = Objects.requireNonNull(appSettingsService, "AppSettingsService must not be null.");
         this.themeManager = Objects.requireNonNull(themeManager, "ThemeManager must not be null.");
 
         getStyleClass().add("page-scroll");
@@ -135,10 +149,13 @@ final class WaterBillingPane extends ScrollPane {
 
     void refresh() {
         updateDefaultRateDisplay();
+        syncDefaultProviderName(false);
         activeCarryForward = waterBillingService.resolveCarriedForwardReadings();
+        applyPreviousReadingDateCarryForward(false);
         applyMainMeterCarryForward(false);
         reloadEligibleConsumers(false);
         refreshFinalizedBillsList();
+        updateProviderBreakdownPreview();
     }
 
     private VBox buildRateAndPeriodCard() {
@@ -169,8 +186,10 @@ final class WaterBillingPane extends ScrollPane {
 
         prevDatePicker.setMaxWidth(Double.MAX_VALUE);
         prevDatePicker.setEditable(false);
+        prevDatePicker.setPromptText("Select previous reading date");
         currDatePicker.setMaxWidth(Double.MAX_VALUE);
         currDatePicker.setEditable(false);
+        currDatePicker.setPromptText("Select current reading date");
 
         GridPane grid = buildResponsiveFourColumnGrid();
         grid.add(formLabel("Billing Period *"), 0, 0);
@@ -239,11 +258,11 @@ final class WaterBillingPane extends ScrollPane {
         currCol.setFillWidth(true);
         mainGrid.getColumnConstraints().addAll(meterLabelCol, prevCol, currCol);
 
-        mainGrid.add(formLabel("Main Meter (Laguna Water)"), 0, 0);
+        mainGrid.add(formLabel("Main Meter"), 0, 0);
         mainGrid.add(mainPrevBox, 1, 0);
         mainGrid.add(mainCurrBox, 2, 0);
 
-        Label subHeading = new Label("HOUSEHOLD SUBMETERS (OWNER EXCLUDED FROM TENANT BILLING)");
+        Label subHeading = new Label("HOUSEHOLD SUBMETERS (OWNER EXCLUDED FROM HOUSEHOLD BILLING)");
         subHeading.getStyleClass().add("settings-group-label");
 
         VBox card = new VBox(12, title, carryForwardInfoLabel, mainGrid, mainCorrectionRow, subHeading, submetersContainer);
@@ -253,39 +272,284 @@ final class WaterBillingPane extends ScrollPane {
     }
 
     private VBox buildProviderBillCard() {
-        Label title = new Label("Provider Bill (Laguna Water)");
+        Label title = new Label("Provider Bill");
         title.getStyleClass().add("settings-section-title");
 
         Label desc = new Label(
-                "Enter the provider's billed figures. Provider Subtotal already includes VAT; "
-                        + "Consumo does not compute separate VAT lines or Sewer Charge."
+                "Record the water service provider's bill breakdown and stated subtotal. "
+                        + "Provider bill items and VAT apply only to owner reconciliation and are never automatically added to household statements."
         );
         desc.getStyleClass().add("settings-section-description");
         desc.setWrapText(true);
+
+        providerNameField.getStyleClass().add("form-input");
+        providerNameField.setPromptText("e.g., Laguna Water, Manila Water, Maynilad");
+        providerNameField.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(providerNameField, Priority.ALWAYS);
+
+        Button saveDefaultProviderBtn = new Button("Save as Default");
+        saveDefaultProviderBtn.getStyleClass().add("settings-button-secondary");
+        saveDefaultProviderBtn.setMinWidth(Region.USE_PREF_SIZE);
+        saveDefaultProviderBtn.setOnAction(event -> {
+            try {
+                appSettingsService.setDefaultWaterProviderName(providerNameField.getText());
+                lastSyncedDefaultProvider = appSettingsService.getDefaultWaterProviderName();
+                providerNameField.setText(lastSyncedDefaultProvider);
+                showFeedback("Saved default water service provider as \"" + lastSyncedDefaultProvider + "\".", false);
+            } catch (ValidationException | StorageException ex) {
+                showFeedback(ex.getMessage(), true);
+            }
+        });
+
+        HBox providerNameRow = new HBox(10, formLabel("Water Service Provider *"), providerNameField, saveDefaultProviderBtn);
+        providerNameRow.setAlignment(Pos.CENTER_LEFT);
 
         basicChargesField.getStyleClass().add("form-input");
         basicChargesField.setMaxWidth(Double.MAX_VALUE);
         envChargesField.getStyleClass().add("form-input");
         envChargesField.setMaxWidth(Double.MAX_VALUE);
+        sewerChargeField.getStyleClass().add("form-input");
+        sewerChargeField.setMaxWidth(Double.MAX_VALUE);
         scDiscountField.getStyleClass().add("form-input");
         scDiscountField.setMaxWidth(Double.MAX_VALUE);
+        vatField.getStyleClass().add("form-input");
+        vatField.setMaxWidth(Double.MAX_VALUE);
         providerSubtotalField.getStyleClass().add("form-input");
         providerSubtotalField.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(providerSubtotalField, Priority.ALWAYS);
+
+        Button useCalculatedBtn = new Button("Use Calculated");
+        useCalculatedBtn.getStyleClass().add("table-action-button");
+        useCalculatedBtn.setMinWidth(Region.USE_PREF_SIZE);
+        useCalculatedBtn.setOnAction(event -> {
+            BigDecimal calc = tryCalculateBreakdownTotal();
+            if (calc != null && calc.compareTo(BigDecimal.ZERO) >= 0) {
+                providerSubtotalField.setText(calc.toPlainString());
+                updateProviderBreakdownPreview();
+            } else {
+                showFeedback("Enter valid non-negative provider breakdown amounts first.", true);
+            }
+        });
+
+        HBox subtotalBox = new HBox(8, providerSubtotalField, useCalculatedBtn);
+        subtotalBox.setAlignment(Pos.CENTER_LEFT);
+        subtotalBox.setMaxWidth(Double.MAX_VALUE);
+
+        Runnable breakdownListener = this::updateProviderBreakdownPreview;
+        basicChargesField.textProperty().addListener((o, a, b) -> breakdownListener.run());
+        envChargesField.textProperty().addListener((o, a, b) -> breakdownListener.run());
+        sewerChargeField.textProperty().addListener((o, a, b) -> breakdownListener.run());
+        scDiscountField.textProperty().addListener((o, a, b) -> breakdownListener.run());
+        vatField.textProperty().addListener((o, a, b) -> breakdownListener.run());
+        providerSubtotalField.textProperty().addListener((o, a, b) -> breakdownListener.run());
 
         GridPane grid = buildResponsiveFourColumnGrid();
         grid.add(formLabel("Basic Charges (₱)"), 0, 0);
         grid.add(basicChargesField, 1, 0);
         grid.add(formLabel("Environmental Charges (₱)"), 2, 0);
         grid.add(envChargesField, 3, 0);
-        grid.add(formLabel("S.C. Discount (₱)"), 0, 1);
-        grid.add(scDiscountField, 1, 1);
-        grid.add(formLabel("Provider Subtotal (₱) *"), 2, 1);
-        grid.add(providerSubtotalField, 3, 1);
+        grid.add(formLabel("Sewer Charge (₱)"), 0, 1);
+        grid.add(sewerChargeField, 1, 1);
+        grid.add(formLabel("S.C. Discount (₱)"), 2, 1);
+        grid.add(scDiscountField, 3, 1);
+        grid.add(formLabel("VAT (₱)"), 0, 2);
+        grid.add(vatField, 1, 2);
+        grid.add(formLabel("Provider Subtotal (₱) *"), 2, 2);
+        grid.add(subtotalBox, 3, 2);
 
-        VBox card = new VBox(12, title, desc, grid);
+        Button addProviderItemBtn = new Button("+ Add Other Item");
+        addProviderItemBtn.getStyleClass().add("settings-button-secondary");
+        addProviderItemBtn.setMinWidth(Region.USE_PREF_SIZE);
+        addProviderItemBtn.setOnAction(event -> {
+            Optional<ProviderBillItem> created = WaterBillingDialogs.showProviderBillItemDialog(
+                    ownerWindow(),
+                    themeManager,
+                    appSettingsService.getRememberedProviderItemDescriptions(),
+                    null
+            );
+            if (created.isPresent()) {
+                formState.addProviderBillItem(created.get());
+                renderProviderItemsList();
+                updateProviderBreakdownPreview();
+            }
+        });
+
+        HBox itemsHeader = new HBox(12, formLabel("Other Provider Bill Items:"), addProviderItemBtn);
+        itemsHeader.setAlignment(Pos.CENTER_LEFT);
+
+        calculatedBreakdownLabel.getStyleClass().add("settings-path-text");
+        subtotalDiscrepancyLabel.getStyleClass().add("settings-status-error");
+        subtotalDiscrepancyLabel.setWrapText(true);
+        subtotalDiscrepancyLabel.setVisible(false);
+        subtotalDiscrepancyLabel.setManaged(false);
+
+        renderProviderItemsList();
+
+        VBox card = new VBox(
+                12,
+                title,
+                desc,
+                providerNameRow,
+                grid,
+                itemsHeader,
+                providerItemsListBox,
+                calculatedBreakdownLabel,
+                subtotalDiscrepancyLabel
+        );
         card.getStyleClass().add("billing-section");
         card.setMaxWidth(Double.MAX_VALUE);
         return card;
+    }
+
+    private void syncDefaultProviderName(boolean forceReplace) {
+        String configuredDefault = appSettingsService.getDefaultWaterProviderName();
+        boolean wasUnedited = providerNameField.getText() == null || providerNameField.getText().isBlank()
+                || (lastSyncedDefaultProvider != null
+                        && providerNameField.getText().trim().equals(lastSyncedDefaultProvider));
+        lastSyncedDefaultProvider = configuredDefault;
+        if (forceReplace || wasUnedited) {
+            providerNameField.setText(configuredDefault);
+        }
+    }
+
+    private void applyPreviousReadingDateCarryForward(boolean forceReplace) {
+        if (!activeCarryForward.autoFillEnabled()) {
+            if (autoFilledPrevDate != null && autoFilledPrevDate.equals(prevDatePicker.getValue())) {
+                prevDatePicker.setValue(null);
+            }
+            autoFilledPrevDate = null;
+            return;
+        }
+        Optional<LocalDate> carriedDate = activeCarryForward.previousReadingDate();
+        if (carriedDate.isPresent()) {
+            LocalDate targetDate = carriedDate.get();
+            boolean wasUnedited = prevDatePicker.getValue() == null
+                    || (autoFilledPrevDate != null && autoFilledPrevDate.equals(prevDatePicker.getValue()));
+            autoFilledPrevDate = targetDate;
+            if (forceReplace || wasUnedited) {
+                prevDatePicker.setValue(targetDate);
+            }
+        } else {
+            autoFilledPrevDate = null;
+        }
+    }
+
+    private void renderProviderItemsList() {
+        providerItemsListBox.getChildren().clear();
+        List<ProviderBillItem> items = formState.getProviderBillItems();
+        if (items.isEmpty()) {
+            Label none = new Label("No custom provider bill items added.");
+            none.getStyleClass().add("form-helper");
+            providerItemsListBox.getChildren().add(none);
+            return;
+        }
+        for (int i = 0; i < items.size(); i++) {
+            ProviderBillItem item = items.get(i);
+            final int index = i;
+
+            Label typeBadge = new Label(WaterBillingDialogs.formatProviderBillItemType(item.type()));
+            typeBadge.getStyleClass().add(
+                    item.type() == ProviderBillItemType.CHARGE ? "utility-pill" : "utility-pill-inactive"
+            );
+
+            String sign = item.type() == ProviderBillItemType.DEDUCTION ? "−₱" : "+₱";
+            Label info = new Label(item.description() + "  •  " + sign + item.amount().toPlainString());
+            info.getStyleClass().add("details-value");
+            info.setWrapText(true);
+            HBox.setHgrow(info, Priority.ALWAYS);
+
+            Button editBtn = new Button("Edit");
+            editBtn.getStyleClass().add("table-action-button");
+            editBtn.setMinWidth(Region.USE_PREF_SIZE);
+            editBtn.setOnAction(e -> {
+                Optional<ProviderBillItem> updated = WaterBillingDialogs.showProviderBillItemDialog(
+                        ownerWindow(),
+                        themeManager,
+                        appSettingsService.getRememberedProviderItemDescriptions(),
+                        item
+                );
+                if (updated.isPresent()) {
+                    formState.updateProviderBillItem(index, updated.get());
+                    renderProviderItemsList();
+                    updateProviderBreakdownPreview();
+                }
+            });
+
+            Button removeBtn = new Button("Remove");
+            removeBtn.getStyleClass().add("table-action-danger");
+            removeBtn.setMinWidth(Region.USE_PREF_SIZE);
+            removeBtn.setOnAction(e -> {
+                formState.removeProviderBillItem(index);
+                renderProviderItemsList();
+                updateProviderBreakdownPreview();
+            });
+
+            HBox row = new HBox(10, typeBadge, info, editBtn, removeBtn);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.getStyleClass().add("utility-row");
+            providerItemsListBox.getChildren().add(row);
+        }
+    }
+
+    private BigDecimal tryCalculateBreakdownTotal() {
+        try {
+            BigDecimal basic = parseOptionalDecimal(basicChargesField.getText(), "Basic Charges");
+            BigDecimal env = parseOptionalDecimal(envChargesField.getText(), "Environmental Charges");
+            BigDecimal sewer = parseOptionalDecimal(sewerChargeField.getText(), "Sewer Charge");
+            BigDecimal scDiscount = parseOptionalDecimal(scDiscountField.getText(), "S.C. Discount");
+            BigDecimal vat = parseOptionalDecimal(vatField.getText(), "VAT");
+            if (basic.compareTo(BigDecimal.ZERO) < 0 || env.compareTo(BigDecimal.ZERO) < 0
+                    || sewer.compareTo(BigDecimal.ZERO) < 0 || scDiscount.compareTo(BigDecimal.ZERO) < 0
+                    || vat.compareTo(BigDecimal.ZERO) < 0) {
+                return null;
+            }
+            BigDecimal total = basic.add(env).add(sewer).add(vat).subtract(scDiscount);
+            for (ProviderBillItem item : formState.getProviderBillItems()) {
+                total = total.add(item.signedAmount());
+            }
+            return total.setScale(2, java.math.RoundingMode.HALF_UP);
+        } catch (ValidationException ex) {
+            return null;
+        }
+    }
+
+    private void updateProviderBreakdownPreview() {
+        BigDecimal calc = tryCalculateBreakdownTotal();
+        if (calc == null) {
+            calculatedBreakdownLabel.setText("Calculated Breakdown: (enter valid non-negative numbers)");
+            subtotalDiscrepancyLabel.setVisible(false);
+            subtotalDiscrepancyLabel.setManaged(false);
+            return;
+        }
+        calculatedBreakdownLabel.setText("Calculated Breakdown: ₱" + calc.toPlainString());
+
+        String rawSub = providerSubtotalField.getText();
+        if (rawSub == null || rawSub.isBlank()) {
+            subtotalDiscrepancyLabel.setVisible(false);
+            subtotalDiscrepancyLabel.setManaged(false);
+            return;
+        }
+        try {
+            BigDecimal enteredSubtotal = new BigDecimal(rawSub.trim()).setScale(2, java.math.RoundingMode.HALF_UP);
+            BigDecimal diff = enteredSubtotal.subtract(calc).setScale(2, java.math.RoundingMode.HALF_UP);
+            if (diff.compareTo(BigDecimal.ZERO) != 0) {
+                String sign = diff.compareTo(BigDecimal.ZERO) > 0 ? "+" : "−";
+                subtotalDiscrepancyLabel.setText(
+                        "Note: Entered Provider Subtotal (₱" + enteredSubtotal.toPlainString()
+                                + ") differs from Calculated Breakdown (₱" + calc.toPlainString()
+                                + ") by " + sign + "₱" + diff.abs().toPlainString()
+                                + ". Your entered Provider Subtotal will be preserved for reconciliation."
+                );
+                subtotalDiscrepancyLabel.setVisible(true);
+                subtotalDiscrepancyLabel.setManaged(true);
+            } else {
+                subtotalDiscrepancyLabel.setVisible(false);
+                subtotalDiscrepancyLabel.setManaged(false);
+            }
+        } catch (NumberFormatException ex) {
+            subtotalDiscrepancyLabel.setVisible(false);
+            subtotalDiscrepancyLabel.setManaged(false);
+        }
     }
 
     private VBox buildAdditionalChargesCard() {
@@ -372,9 +636,10 @@ final class WaterBillingPane extends ScrollPane {
         if (activeCarryForward.mainMeterReading().isPresent()) {
             BigDecimal latestMain = activeCarryForward.mainMeterReading().get();
             carryForwardInfoLabel.setText(
-                    "Auto-fill ON: Previous readings carried forward from " + activeCarryForward.sourceBillId()
+                    "Auto-fill ON: Previous readings and reading date carried forward from "
+                            + activeCarryForward.sourceBillId()
                             + " (" + activeCarryForward.latestReadingDate()
-                            + "). Enter current readings only; editing a carried-forward previous reading requires a reason."
+                            + "). Enter current readings and current date; editing a carried-forward previous reading requires a reason."
             );
             carryForwardInfoLabel.setVisible(true);
             carryForwardInfoLabel.setManaged(true);
@@ -633,6 +898,12 @@ final class WaterBillingPane extends ScrollPane {
             String warningExtra = preview.householdConsumptionExceedsMain()
                     ? "\n\nWARNING: Combined household consumption exceeds main meter consumption."
                     : "";
+            if (preview.providerBill().hasSubtotalDiscrepancy()) {
+                BigDecimal diff = preview.providerBill().subtotalDiscrepancy();
+                String sign = diff.compareTo(BigDecimal.ZERO) > 0 ? "+" : "−";
+                warningExtra += "\n\nNOTE: Entered Provider Subtotal differs from calculated breakdown by "
+                        + sign + "₱" + diff.abs().toPlainString() + ".";
+            }
 
             boolean confirmed = ConsumerDialogs.showConfirmation(
                     ownerWindow(),
@@ -707,14 +978,28 @@ final class WaterBillingPane extends ScrollPane {
             }
         }
 
+            String providerName = providerNameField.getText() == null || providerNameField.getText().isBlank()
+                ? appSettingsService.getDefaultWaterProviderName()
+                : providerNameField.getText().trim();
         BigDecimal basic = parseOptionalDecimal(basicChargesField.getText(), "Basic Charges");
         BigDecimal env = parseOptionalDecimal(envChargesField.getText(), "Environmental Charges");
+        BigDecimal sewer = parseOptionalDecimal(sewerChargeField.getText(), "Sewer Charge");
         BigDecimal scDiscount = parseOptionalDecimal(scDiscountField.getText(), "S.C. Discount");
+        BigDecimal vat = parseOptionalDecimal(vatField.getText(), "VAT");
         BigDecimal subtotal = parseRequiredDecimal(providerSubtotalField.getText(), "Provider Subtotal");
 
         ProviderWaterBill providerBill;
         try {
-            providerBill = new ProviderWaterBill(basic, env, scDiscount, subtotal);
+            providerBill = new ProviderWaterBill(
+                    providerName,
+                    basic,
+                    env,
+                    sewer,
+                    scDiscount,
+                    vat,
+                    formState.getProviderBillItems(),
+                    subtotal
+            );
         } catch (IllegalArgumentException ex) {
             throw new ValidationException(ex.getMessage());
         }
@@ -877,6 +1162,8 @@ final class WaterBillingPane extends ScrollPane {
     }
 
     private void resetInputsOnly() {
+        prevDatePicker.setValue(null);
+        currDatePicker.setValue(null);
         mainPrevField.clear();
         mainCurrField.clear();
         mainCorrectionReasonField.clear();
@@ -886,16 +1173,22 @@ final class WaterBillingPane extends ScrollPane {
             rc.currField.clear();
             rc.correctionReasonField.clear();
         }
+        syncDefaultProviderName(true);
         basicChargesField.setText("0.00");
         envChargesField.setText("0.00");
+        sewerChargeField.setText("0.00");
         scDiscountField.setText("0.00");
+        vatField.setText("0.00");
         providerSubtotalField.setText("0.00");
         allocateEnvCheck.setSelected(false);
         formState.resetForNewCycle(eligibleConsumers.stream().map(Consumer::id).toList());
+        renderProviderItemsList();
         renderCustomChargesList();
+        updateProviderBreakdownPreview();
 
-        // Re-apply automatic carry-forward from the latest finalized cycle if enabled
+        // Re-apply automatic carry-forward (readings + previous reading date) from the latest finalized cycle if enabled
         activeCarryForward = waterBillingService.resolveCarriedForwardReadings();
+        applyPreviousReadingDateCarryForward(true);
         applyMainMeterCarryForward(true);
         reloadEligibleConsumers(true);
     }

@@ -7,6 +7,7 @@ import com.consumo.model.MeterReadingCorrection;
 import com.consumo.model.MeterReadingCorrectionInput;
 import com.consumo.model.UtilityAssignment;
 import com.consumo.model.WaterBillingCycle;
+import com.consumo.storage.AppPreferencesStore;
 import com.consumo.storage.CsvConsumerRepository;
 import com.consumo.storage.CsvUtilityAssignmentRepository;
 import com.consumo.storage.CsvWaterBillingRepository;
@@ -66,6 +67,7 @@ public final class BackupService {
             StorageConfig.WATER_BILLS_FILE_NAME,
             StorageConfig.WATER_BILL_STATEMENTS_FILE_NAME,
             StorageConfig.WATER_BILL_CHARGES_FILE_NAME,
+            StorageConfig.WATER_BILL_PROVIDER_ITEMS_FILE_NAME,
             StorageConfig.WATER_READING_CORRECTIONS_FILE_NAME
     );
 
@@ -124,6 +126,15 @@ public final class BackupService {
                 }
                 Files.copy(sourceFile, stagingDir.resolve(fileName), StandardCopyOption.COPY_ATTRIBUTES);
                 copiedNames.add(fileName);
+            }
+            // Include settings.properties in the backup snapshot when present
+            Path settingsFile = storageConfig.getSettingsFile();
+            if (Files.isRegularFile(settingsFile)) {
+                String settingsName = settingsFile.getFileName().toString();
+                if (!copiedNames.contains(settingsName)) {
+                    Files.copy(settingsFile, stagingDir.resolve(settingsName), StandardCopyOption.COPY_ATTRIBUTES);
+                    copiedNames.add(settingsName);
+                }
             }
             copiedNames.sort(String::compareTo);
 
@@ -217,7 +228,9 @@ public final class BackupService {
         Path waterBillsFile = backupDir.resolve(StorageConfig.WATER_BILLS_FILE_NAME);
         Path waterStatementsFile = backupDir.resolve(StorageConfig.WATER_BILL_STATEMENTS_FILE_NAME);
         Path waterChargesFile = backupDir.resolve(StorageConfig.WATER_BILL_CHARGES_FILE_NAME);
+        Path waterProviderItemsFile = backupDir.resolve(StorageConfig.WATER_BILL_PROVIDER_ITEMS_FILE_NAME);
         Path waterCorrectionsFile = backupDir.resolve(StorageConfig.WATER_READING_CORRECTIONS_FILE_NAME);
+        Path backupSettingsFile = backupDir.resolve(StorageConfig.SETTINGS_FILE_NAME);
 
         for (String required : REQUIRED_DATA_FILES) {
             Path candidate = backupDir.resolve(required);
@@ -237,8 +250,14 @@ public final class BackupService {
             consumers = CsvConsumerRepository.loadAndValidateFile(consumersFile);
             assignments = CsvUtilityAssignmentRepository.loadAndValidateFile(utilitiesFile);
             CsvWaterRateRepository.loadAndValidateFile(waterRatesFile);
-            bills = CsvWaterBillingRepository.loadAndValidateFiles(waterBillsFile, waterStatementsFile, waterChargesFile);
+            bills = CsvWaterBillingRepository.loadAndValidateFiles(
+                    waterBillsFile,
+                    waterStatementsFile,
+                    waterChargesFile,
+                    waterProviderItemsFile
+            );
             corrections = CsvWaterReadingCorrectionRepository.loadAndValidateFile(waterCorrectionsFile);
+            AppPreferencesStore.validateSettingsFileIfPresent(backupSettingsFile);
         } catch (StorageException ex) {
             throw new BackupException("Backup validation failed: " + ex.getMessage(), ex);
         }
@@ -349,9 +368,14 @@ public final class BackupService {
             }
 
             // Apply staged files and reload repositories; roll back from safetyBackup if either fails.
+            Path liveSettingsFile = storageConfig.getSettingsFile();
+            String settingsFileName = StorageConfig.SETTINGS_FILE_NAME;
             try {
                 for (Path staged : listRegularFiles(stagingDir)) {
-                    Path destination = dataDir.resolve(staged.getFileName());
+                    String name = staged.getFileName().toString();
+                    Path destination = settingsFileName.equals(name)
+                            ? liveSettingsFile
+                            : dataDir.resolve(name);
                     moveFile(staged, destination);
                 }
                 afterRestoreHook.run();
@@ -374,13 +398,17 @@ public final class BackupService {
     }
 
     private void rollbackFromSafetyBackup(Path safetyBackupDir, Path dataDir) {
+        Path liveSettingsFile = storageConfig.getSettingsFile();
         try {
             for (Path safetyFile : listRegularFiles(safetyBackupDir)) {
                 String name = safetyFile.getFileName().toString();
                 if (name.startsWith(".")) {
                     continue;
                 }
-                Files.copy(safetyFile, dataDir.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+                Path target = StorageConfig.SETTINGS_FILE_NAME.equals(name)
+                        ? liveSettingsFile
+                        : dataDir.resolve(name);
+                Files.copy(safetyFile, target, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException ignored) {
             // Original failure is rethrown with safety backup path so the user can still recover manually.

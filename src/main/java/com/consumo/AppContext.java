@@ -74,6 +74,7 @@ public final class AppContext {
                         storageConfig.getWaterBillsFile(),
                         storageConfig.getWaterBillStatementsFile(),
                         storageConfig.getWaterBillChargesFile(),
+                        storageConfig.getWaterBillProviderItemsFile(),
                         storageConfig.getWaterReadingCorrectionsFile()
                 ),
                 () -> {

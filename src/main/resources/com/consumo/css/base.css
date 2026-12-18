@@ -417,6 +417,12 @@
     -fx-background-color: transparent;
 }
 
+.settings-combo .text-field {
+    -fx-background-color: transparent;
+    -fx-text-fill: -consumo-text-primary;
+    -fx-prompt-text-fill: -consumo-text-muted;
+}
+
 .settings-combo .arrow-button {
     -fx-background-color: transparent;
 }

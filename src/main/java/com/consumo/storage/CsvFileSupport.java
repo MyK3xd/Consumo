@@ -22,6 +22,15 @@ final class CsvFileSupport {
      * verifies column counts on every data row, and returns all data rows.
      */
     static List<List<String>> readAndValidateDataRows(Path csvFile, List<String> expectedHeader) {
+        return readAndValidateDataRowsWithAcceptedHeaders(csvFile, List.of(expectedHeader));
+    }
+
+    /**
+     * Reads a UTF-8 CSV file, validates its header against one of {@code acceptedHeaders}
+     * (supporting non-destructive backward compatibility with earlier schema versions),
+     * verifies column counts on every data row against the matched header, and returns all data rows.
+     */
+    static List<List<String>> readAndValidateDataRowsWithAcceptedHeaders(Path csvFile, List<List<String>> acceptedHeaders) {
         if (!Files.exists(csvFile)) {
             throw new StorageException("Required CSV file is missing: " + csvFile);
         }
@@ -42,20 +51,27 @@ final class CsvFileSupport {
         }
 
         List<String> actualHeader = allRows.get(0);
-        if (!expectedHeader.equals(actualHeader)) {
+        List<String> matchedHeader = null;
+        for (List<String> candidate : acceptedHeaders) {
+            if (candidate.equals(actualHeader)) {
+                matchedHeader = candidate;
+                break;
+            }
+        }
+        if (matchedHeader == null) {
             throw new StorageException(
                     "Invalid CSV header in " + csvFile.getFileName()
-                            + ". Expected " + expectedHeader + " but found " + actualHeader + "."
+                            + ". Expected " + acceptedHeaders.get(0) + " but found " + actualHeader + "."
             );
         }
 
         List<List<String>> dataRows = allRows.subList(1, allRows.size());
         for (int i = 0; i < dataRows.size(); i++) {
             List<String> row = dataRows.get(i);
-            if (row.size() != expectedHeader.size()) {
+            if (row.size() != matchedHeader.size()) {
                 throw new StorageException(
                         "Corrupted CSV row in " + csvFile.getFileName() + " at record " + (i + 2)
-                                + ": expected " + expectedHeader.size() + " columns but found " + row.size() + "."
+                                + ": expected " + matchedHeader.size() + " columns but found " + row.size() + "."
                 );
             }
         }

@@ -1,6 +1,7 @@
 package com.consumo.service;
 
 import com.consumo.model.AdditionalChargeInput;
+import com.consumo.model.ProviderBillItem;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -24,6 +25,7 @@ public final class WaterBillingFormState {
 
     private final Map<String, Boolean> envParticipantSelections = new LinkedHashMap<>();
     private final List<AdditionalChargeInput> customCharges = new ArrayList<>();
+    private final List<ProviderBillItem> providerBillItems = new ArrayList<>();
 
     /**
      * Synchronizes Environmental Charge participant selections with the current eligible
@@ -93,6 +95,28 @@ public final class WaterBillingFormState {
         customCharges.clear();
     }
 
+    public void addProviderBillItem(ProviderBillItem item) {
+        Objects.requireNonNull(item, "ProviderBillItem must not be null.");
+        providerBillItems.add(item);
+    }
+
+    public void updateProviderBillItem(int index, ProviderBillItem updated) {
+        Objects.requireNonNull(updated, "ProviderBillItem must not be null.");
+        providerBillItems.set(index, updated);
+    }
+
+    public void removeProviderBillItem(int index) {
+        providerBillItems.remove(index);
+    }
+
+    public List<ProviderBillItem> getProviderBillItems() {
+        return Collections.unmodifiableList(providerBillItems);
+    }
+
+    public void clearProviderBillItems() {
+        providerBillItems.clear();
+    }
+
     /**
      * Returns any participant consumer IDs on {@code charge} that are no longer in
      * {@code eligibleConsumerIds}. Does NOT silently remove or redistribute them.
@@ -138,6 +162,7 @@ public final class WaterBillingFormState {
      */
     public void resetForNewCycle(Collection<String> eligibleConsumerIds) {
         customCharges.clear();
+        providerBillItems.clear();
         envParticipantSelections.clear();
         syncEligibleConsumers(eligibleConsumerIds);
     }

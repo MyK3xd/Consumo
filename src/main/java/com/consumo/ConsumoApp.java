@@ -88,6 +88,7 @@ public final class ConsumoApp extends Application {
             BillGenerationView view = new BillGenerationView(
                     appContext.getWaterRateService(),
                     appContext.getWaterBillingService(),
+                    appContext.getAppSettingsService(),
                     themeManager
             );
             controller.currentDestinationProperty().addListener((obs, oldDest, newDest) -> {
