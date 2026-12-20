@@ -340,9 +340,9 @@ class ProviderBillAndPreferencesTest {
         loadedLegacy.getAppSettingsService().setDefaultWaterProviderName("Other Provider");
         assertEquals("Other Provider", loadedLegacy.getAppSettingsService().getDefaultWaterProviderName());
 
-        // Restore backup -> restores both 8 CSVs and settings.properties ("Maynilad")
+        // Restore backup -> restores all 14 CSVs and settings.properties ("Maynilad")
         RestoreResult restored = loadedLegacy.getBackupService().restoreBackup(backup.directory());
-        assertEquals(9, restored.restoredFileCount());
+        assertEquals(15, restored.restoredFileCount());
         assertEquals("Maynilad", loadedLegacy.getAppSettingsService().getDefaultWaterProviderName());
         assertEquals(2, loadedLegacy.getWaterBillingService().getAllFinalizedBills().size());
         assertEquals(1, loadedLegacy.getWaterBillingService().getBillById("WB002").orElseThrow().providerBill().customItems().size());

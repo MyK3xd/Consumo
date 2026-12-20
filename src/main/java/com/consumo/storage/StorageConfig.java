@@ -31,6 +31,12 @@ public final class StorageConfig {
     public static final String WATER_BILL_CHARGES_FILE_NAME = "water_bill_charges.csv";
     public static final String WATER_BILL_PROVIDER_ITEMS_FILE_NAME = "water_bill_provider_items.csv";
     public static final String WATER_READING_CORRECTIONS_FILE_NAME = "water_reading_corrections.csv";
+    public static final String ELECTRICITY_RATES_FILE_NAME = "electricity_rates.csv";
+    public static final String ELECTRICITY_BILLS_FILE_NAME = "electricity_bills.csv";
+    public static final String ELECTRICITY_BILL_STATEMENTS_FILE_NAME = "electricity_bill_statements.csv";
+    public static final String ELECTRICITY_BILL_CHARGES_FILE_NAME = "electricity_bill_charges.csv";
+    public static final String ELECTRICITY_BILL_PROVIDER_ITEMS_FILE_NAME = "electricity_bill_provider_items.csv";
+    public static final String ELECTRICITY_READING_CORRECTIONS_FILE_NAME = "electricity_reading_corrections.csv";
     public static final String SETTINGS_FILE_NAME = "settings.properties";
 
     public static final String PROP_HOME = "consumo.home";
@@ -125,6 +131,30 @@ public final class StorageConfig {
 
     public Path getWaterReadingCorrectionsFile() {
         return dataDirectory.resolve(WATER_READING_CORRECTIONS_FILE_NAME);
+    }
+
+    public Path getElectricityRatesFile() {
+        return dataDirectory.resolve(ELECTRICITY_RATES_FILE_NAME);
+    }
+
+    public Path getElectricityBillsFile() {
+        return dataDirectory.resolve(ELECTRICITY_BILLS_FILE_NAME);
+    }
+
+    public Path getElectricityBillStatementsFile() {
+        return dataDirectory.resolve(ELECTRICITY_BILL_STATEMENTS_FILE_NAME);
+    }
+
+    public Path getElectricityBillChargesFile() {
+        return dataDirectory.resolve(ELECTRICITY_BILL_CHARGES_FILE_NAME);
+    }
+
+    public Path getElectricityBillProviderItemsFile() {
+        return dataDirectory.resolve(ELECTRICITY_BILL_PROVIDER_ITEMS_FILE_NAME);
+    }
+
+    public Path getElectricityReadingCorrectionsFile() {
+        return dataDirectory.resolve(ELECTRICITY_READING_CORRECTIONS_FILE_NAME);
     }
 
     public Path getSettingsFile() {

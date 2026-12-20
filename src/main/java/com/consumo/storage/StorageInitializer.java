@@ -41,6 +41,12 @@ public final class StorageInitializer {
         ensureCsvFile(config.getWaterBillChargesFile(), CsvWaterBillingRepository.CHARGES_HEADER);
         ensureCsvFile(config.getWaterBillProviderItemsFile(), CsvWaterBillingRepository.PROVIDER_ITEMS_HEADER);
         ensureCsvFile(config.getWaterReadingCorrectionsFile(), CsvWaterReadingCorrectionRepository.HEADER);
+        ensureCsvFile(config.getElectricityRatesFile(), CsvElectricityRateRepository.HEADER);
+        ensureCsvFile(config.getElectricityBillsFile(), CsvElectricityBillingRepository.BILLS_HEADER);
+        ensureCsvFile(config.getElectricityBillStatementsFile(), CsvElectricityBillingRepository.STATEMENTS_HEADER);
+        ensureCsvFile(config.getElectricityBillChargesFile(), CsvElectricityBillingRepository.CHARGES_HEADER);
+        ensureCsvFile(config.getElectricityBillProviderItemsFile(), CsvElectricityBillingRepository.PROVIDER_ITEMS_HEADER);
+        ensureCsvFile(config.getElectricityReadingCorrectionsFile(), CsvElectricityReadingCorrectionRepository.HEADER);
 
         // Validate existing files immediately on startup so corruption is caught early.
         CsvConsumerRepository.loadAndValidateFile(config.getConsumersFile());
@@ -53,6 +59,14 @@ public final class StorageInitializer {
                 config.getWaterBillProviderItemsFile()
         );
         CsvWaterReadingCorrectionRepository.loadAndValidateFile(config.getWaterReadingCorrectionsFile());
+        CsvElectricityRateRepository.loadAndValidateFile(config.getElectricityRatesFile());
+        CsvElectricityBillingRepository.loadAndValidateFiles(
+                config.getElectricityBillsFile(),
+                config.getElectricityBillStatementsFile(),
+                config.getElectricityBillChargesFile(),
+                config.getElectricityBillProviderItemsFile()
+        );
+        CsvElectricityReadingCorrectionRepository.loadAndValidateFile(config.getElectricityReadingCorrectionsFile());
     }
 
     private void ensureCsvFile(Path file, List<String> header) {

@@ -252,7 +252,7 @@ public final class SettingsView extends ScrollPane {
     }
 
     private VBox buildWaterBillingSettingsSection() {
-        Label sectionTitle = new Label("Water Billing");
+        Label sectionTitle = new Label("Utility Billing");
         sectionTitle.getStyleClass().add("settings-section-title");
 
         Label statusLabel = new Label();
@@ -294,6 +294,40 @@ public final class SettingsView extends ScrollPane {
         providerBox.getStyleClass().add("settings-path-box");
         providerBox.setMaxWidth(Double.MAX_VALUE);
 
+        // 1b. Default Electricity Service Provider Name
+        Label elecProviderHeading = new Label("DEFAULT ELECTRICITY SERVICE PROVIDER");
+        elecProviderHeading.getStyleClass().add("settings-group-label");
+
+        TextField elecProviderField = new TextField(appSettingsService.getDefaultElectricityProviderName());
+        elecProviderField.setPromptText("e.g., Meralco, BATELEC, VECO, or custom provider");
+        elecProviderField.getStyleClass().add("form-input");
+        elecProviderField.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(elecProviderField, Priority.ALWAYS);
+
+        Button saveElecProviderButton = new Button("Save Provider");
+        saveElecProviderButton.getStyleClass().add("settings-button-secondary");
+        saveElecProviderButton.setMinWidth(Region.USE_PREF_SIZE);
+        saveElecProviderButton.setOnAction(event -> {
+            try {
+                appSettingsService.setDefaultElectricityProviderName(elecProviderField.getText());
+                elecProviderField.setText(appSettingsService.getDefaultElectricityProviderName());
+                showWaterSettingsStatus(
+                        statusLabel,
+                        "Default electricity service provider saved as \"" + appSettingsService.getDefaultElectricityProviderName()
+                                + "\". Existing finalized bills retain their original provider names.",
+                        false
+                );
+            } catch (ValidationException | StorageException ex) {
+                showWaterSettingsStatus(statusLabel, ex.getMessage(), true);
+            }
+        });
+
+        HBox elecProviderRow = new HBox(10, elecProviderField, saveElecProviderButton);
+        elecProviderRow.setAlignment(Pos.CENTER_LEFT);
+        VBox elecProviderBox = new VBox(6, elecProviderHeading, elecProviderRow);
+        elecProviderBox.getStyleClass().add("settings-path-box");
+        elecProviderBox.setMaxWidth(Double.MAX_VALUE);
+
         // 2. Automatically Fill Previous Meter Readings (and Reading Date)
         CheckBox autoFillCheck = new CheckBox("Automatically Fill Previous Meter Readings");
         autoFillCheck.getStyleClass().add("form-checkbox");
@@ -301,7 +335,7 @@ public final class SettingsView extends ScrollPane {
         autoFillCheck.setSelected(appSettingsService.isAutoFillPreviousReadingsEnabled());
 
         Label settingDescription = new Label(
-                "Automatically use the latest finalized meter readings and reading date as previous values when creating a new water billing cycle."
+                "Automatically use the latest finalized meter readings and reading date as previous values when creating a new Water or Electricity billing cycle."
         );
         settingDescription.getStyleClass().add("settings-section-description");
         settingDescription.setWrapText(true);
@@ -312,7 +346,7 @@ public final class SettingsView extends ScrollPane {
                 showWaterSettingsStatus(
                         statusLabel,
                         newVal
-                                ? "Enabled: New water billing cycles will automatically carry forward previous meter readings and reading date from the latest finalized cycle."
+                                ? "Enabled: New Water and Electricity billing cycles will automatically carry forward previous meter readings and reading date from the latest finalized cycle."
                                 : "Disabled: Previous meter readings and reading date will be entered manually.",
                         false
                 );
@@ -356,7 +390,7 @@ public final class SettingsView extends ScrollPane {
         rememberBox.getStyleClass().add("settings-path-box");
         rememberBox.setMaxWidth(Double.MAX_VALUE);
 
-        VBox section = new VBox(sectionTitle, providerBox, autoFillBox, rememberBox, statusLabel);
+        VBox section = new VBox(sectionTitle, providerBox, elecProviderBox, autoFillBox, rememberBox, statusLabel);
         section.getStyleClass().add("settings-section");
         section.setMaxWidth(Double.MAX_VALUE);
         return section;

@@ -2,6 +2,8 @@ package com.consumo.ui.views;
 
 import com.consumo.navigation.NavDestination;
 import com.consumo.service.AppSettingsService;
+import com.consumo.service.ElectricityBillingService;
+import com.consumo.service.ElectricityRateService;
 import com.consumo.service.WaterBillingService;
 import com.consumo.service.WaterRateService;
 import com.consumo.theme.ThemeManager;
@@ -18,17 +20,29 @@ import javafx.scene.layout.VBox;
 import java.util.Objects;
 
 /**
- * Bill Generation page hosting Water Billing (active) alongside Electricity Billing
- * and Room Billing (under construction placeholders).
+ * Bill Generation page hosting Water Billing and Electricity Billing alongside
+ * Room Billing (coming soon placeholder).
  */
 public final class BillGenerationView extends VBox {
 
     private final WaterBillingPane waterBillingPane;
+    private final ElectricityBillingPane electricityBillingPane;
     private final StackPane tabContentHost = new StackPane();
 
     public BillGenerationView(
             WaterRateService waterRateService,
             WaterBillingService waterBillingService,
+            AppSettingsService appSettingsService,
+            ThemeManager themeManager
+    ) {
+        this(waterRateService, waterBillingService, null, null, appSettingsService, themeManager);
+    }
+
+    public BillGenerationView(
+            WaterRateService waterRateService,
+            WaterBillingService waterBillingService,
+            ElectricityRateService electricityRateService,
+            ElectricityBillingService electricityBillingService,
             AppSettingsService appSettingsService,
             ThemeManager themeManager
     ) {
@@ -47,11 +61,21 @@ public final class BillGenerationView extends VBox {
                 appSettingsService,
                 themeManager
         );
+        this.electricityBillingPane = (electricityRateService != null && electricityBillingService != null)
+                ? new ElectricityBillingPane(
+                        electricityRateService,
+                        electricityBillingService,
+                        appSettingsService,
+                        themeManager
+                )
+                : null;
 
-        Node electricityPlaceholder = buildSubPlaceholder(
-                "Electricity Billing",
-                "Electricity billing calculations and statements are not part of Phase 3.1 and will be implemented in a later phase."
-        );
+        Node electricityNode = this.electricityBillingPane != null
+                ? this.electricityBillingPane
+                : buildSubPlaceholder(
+                        "Electricity Billing",
+                        "Electricity billing service is not configured."
+                );
         Node roomPlaceholder = buildSubPlaceholder(
                 "Room Billing",
                 "Fixed monthly room billing will be implemented in a later phase."
@@ -80,7 +104,10 @@ public final class BillGenerationView extends VBox {
                 tabContentHost.getChildren().setAll(waterBillingPane);
                 waterBillingPane.refresh();
             } else if (newToggle == electricityTab) {
-                tabContentHost.getChildren().setAll(electricityPlaceholder);
+                tabContentHost.getChildren().setAll(electricityNode);
+                if (electricityBillingPane != null) {
+                    electricityBillingPane.refresh();
+                }
             } else {
                 tabContentHost.getChildren().setAll(roomPlaceholder);
             }
@@ -97,6 +124,9 @@ public final class BillGenerationView extends VBox {
 
     public void refresh() {
         waterBillingPane.refresh();
+        if (electricityBillingPane != null) {
+            electricityBillingPane.refresh();
+        }
     }
 
     private VBox buildHeader() {

@@ -1,5 +1,6 @@
 package com.consumo.storage;
 
+import com.consumo.model.ProviderElectricityBill;
 import com.consumo.model.ProviderWaterBill;
 
 import java.io.IOException;
@@ -28,8 +29,10 @@ public final class AppPreferencesStore {
     private static final String KEY_THEME = "theme";
     private static final String KEY_AUTO_FILL_PREV_READINGS = "water.auto_fill_previous_readings";
     private static final String KEY_WATER_PROVIDER_NAME = "water.provider_name";
+    private static final String KEY_ELECTRICITY_PROVIDER_NAME = "electricity.provider_name";
     private static final String KEY_REMEMBER_CUSTOM_PROVIDER_ITEMS = "water.remember_custom_provider_items";
     private static final String KEY_REMEMBERED_PROVIDER_ITEM_DESCRIPTIONS = "water.remembered_provider_item_descriptions";
+    private static final String KEY_ELECTRICITY_REMEMBERED_PROVIDER_ITEM_DESCRIPTIONS = "electricity.remembered_provider_item_descriptions";
     private static final String KEY_PDF_STATEMENTS_DIR = "printing.pdf_statements_dir";
 
     private final Path settingsFile;
@@ -101,6 +104,28 @@ public final class AppPreferencesStore {
             throw new IllegalArgumentException("Water service provider name must not be blank.");
         }
         saveProperty(KEY_WATER_PROVIDER_NAME, providerName.trim());
+    }
+
+    /**
+     * Returns the configured electricity service provider name, defaulting to {@code "Meralco"}.
+     */
+    public synchronized String getElectricityProviderName() {
+        Properties props = loadPropertiesSafely();
+        String value = props.getProperty(KEY_ELECTRICITY_PROVIDER_NAME);
+        if (value == null || value.isBlank()) {
+            return ProviderElectricityBill.DEFAULT_PROVIDER_NAME;
+        }
+        return value.trim();
+    }
+
+    /**
+     * Atomically saves the default electricity service provider name.
+     */
+    public synchronized void setElectricityProviderName(String providerName) {
+        if (providerName == null || providerName.isBlank()) {
+            throw new IllegalArgumentException("Electricity service provider name must not be blank.");
+        }
+        saveProperty(KEY_ELECTRICITY_PROVIDER_NAME, providerName.trim());
     }
 
     /**
@@ -177,6 +202,70 @@ public final class AppPreferencesStore {
         }
         String encoded = CsvCodec.formatRow(new ArrayList<>(merged.values()));
         saveProperty(KEY_REMEMBERED_PROVIDER_ITEM_DESCRIPTIONS, encoded);
+    }
+
+    /**
+     * Loads remembered custom electricity provider bill item descriptions (descriptions only, never amounts).
+     */
+    public synchronized List<String> loadRememberedElectricityProviderItemDescriptions() {
+        return loadCsvStringListProperty(KEY_ELECTRICITY_REMEMBERED_PROVIDER_ITEM_DESCRIPTIONS);
+    }
+
+    /**
+     * Merges and atomically saves unique custom electricity provider bill item descriptions.
+     */
+    public synchronized void addRememberedElectricityProviderItemDescriptions(Collection<String> descriptions) {
+        addCsvStringListProperty(KEY_ELECTRICITY_REMEMBERED_PROVIDER_ITEM_DESCRIPTIONS, descriptions);
+    }
+
+    private List<String> loadCsvStringListProperty(String key) {
+        Properties props = loadPropertiesSafely();
+        String raw = props.getProperty(key);
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<List<String>> parsed = CsvCodec.parseDocument(raw);
+            if (parsed.isEmpty()) {
+                return List.of();
+            }
+            List<String> result = new ArrayList<>();
+            for (String item : parsed.get(0)) {
+                if (item != null && !item.isBlank()) {
+                    result.add(item.trim());
+                }
+            }
+            return List.copyOf(result);
+        } catch (StorageException ex) {
+            return List.of();
+        }
+    }
+
+    private void addCsvStringListProperty(String key, Collection<String> descriptions) {
+        if (descriptions == null || descriptions.isEmpty()) {
+            return;
+        }
+        Map<String, String> merged = new LinkedHashMap<>();
+        for (String existing : loadCsvStringListProperty(key)) {
+            merged.put(existing.toLowerCase(Locale.ROOT), existing);
+        }
+        boolean changed = false;
+        for (String candidate : descriptions) {
+            if (candidate == null || candidate.isBlank()) {
+                continue;
+            }
+            String trimmed = candidate.trim();
+            String lower = trimmed.toLowerCase(Locale.ROOT);
+            String previous = merged.put(lower, trimmed);
+            if (!trimmed.equals(previous)) {
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return;
+        }
+        String encoded = CsvCodec.formatRow(new ArrayList<>(merged.values()));
+        saveProperty(key, encoded);
     }
 
     /**

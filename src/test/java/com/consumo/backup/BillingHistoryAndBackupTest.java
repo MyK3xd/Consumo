@@ -151,6 +151,12 @@ class BillingHistoryAndBackupTest {
         assertTrue(Files.isRegularFile(backup1.directory().resolve(StorageConfig.WATER_BILL_CHARGES_FILE_NAME)));
         assertTrue(Files.isRegularFile(backup1.directory().resolve(StorageConfig.WATER_BILL_PROVIDER_ITEMS_FILE_NAME)));
         assertTrue(Files.isRegularFile(backup1.directory().resolve(StorageConfig.WATER_READING_CORRECTIONS_FILE_NAME)));
+        assertTrue(Files.isRegularFile(backup1.directory().resolve(StorageConfig.ELECTRICITY_RATES_FILE_NAME)));
+        assertTrue(Files.isRegularFile(backup1.directory().resolve(StorageConfig.ELECTRICITY_BILLS_FILE_NAME)));
+        assertTrue(Files.isRegularFile(backup1.directory().resolve(StorageConfig.ELECTRICITY_BILL_STATEMENTS_FILE_NAME)));
+        assertTrue(Files.isRegularFile(backup1.directory().resolve(StorageConfig.ELECTRICITY_BILL_CHARGES_FILE_NAME)));
+        assertTrue(Files.isRegularFile(backup1.directory().resolve(StorageConfig.ELECTRICITY_BILL_PROVIDER_ITEMS_FILE_NAME)));
+        assertTrue(Files.isRegularFile(backup1.directory().resolve(StorageConfig.ELECTRICITY_READING_CORRECTIONS_FILE_NAME)));
 
         // Mutate state after Backup #1: update rate to ₱65 and finalize Bill #2
         context.getWaterRateService().updateDefaultRate(new BigDecimal("65.00"), LocalDate.of(2026, 12, 1), "Dec increase");
@@ -173,7 +179,7 @@ class BillingHistoryAndBackupTest {
 
         // Restore Backup #1 -> must create safety backup and restore exact Bill #1 history + ₱55 rate
         RestoreResult restoreResult = context.getBackupService().restoreBackup(backup1.directory());
-        assertEquals(8, restoreResult.restoredFileCount());
+        assertEquals(14, restoreResult.restoredFileCount());
         assertTrue(Files.isDirectory(restoreResult.safetyBackupDirectory()));
 
         assertEquals(1, context.getWaterBillingService().getAllFinalizedBills().size());
@@ -194,7 +200,13 @@ class BillingHistoryAndBackupTest {
                 StorageConfig.WATER_BILL_STATEMENTS_FILE_NAME,
                 StorageConfig.WATER_BILL_CHARGES_FILE_NAME,
                 StorageConfig.WATER_BILL_PROVIDER_ITEMS_FILE_NAME,
-                StorageConfig.WATER_READING_CORRECTIONS_FILE_NAME
+                StorageConfig.WATER_READING_CORRECTIONS_FILE_NAME,
+                StorageConfig.ELECTRICITY_RATES_FILE_NAME,
+                StorageConfig.ELECTRICITY_BILLS_FILE_NAME,
+                StorageConfig.ELECTRICITY_BILL_STATEMENTS_FILE_NAME,
+                StorageConfig.ELECTRICITY_BILL_CHARGES_FILE_NAME,
+                StorageConfig.ELECTRICITY_BILL_PROVIDER_ITEMS_FILE_NAME,
+                StorageConfig.ELECTRICITY_READING_CORRECTIONS_FILE_NAME
         )) {
             Files.copy(backup1.directory().resolve(name), corruptedBackup.resolve(name));
         }

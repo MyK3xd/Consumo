@@ -1,5 +1,7 @@
 package com.consumo.service;
 
+import com.consumo.model.ElectricityBillStatus;
+import com.consumo.model.ElectricityBillingCycle;
 import com.consumo.model.PdfExportResult;
 import com.consumo.model.PdfOverwritePolicy;
 import com.consumo.model.PrintableBillingPacket;
@@ -92,6 +94,18 @@ public final class StatementPdfExportService {
     }
 
     /**
+     * Validates the configured destination and returns the default target PDF file path
+     * for a finalized {@link ElectricityBillingCycle}.
+     */
+    public Path resolveTargetFileInConfiguredDestination(ElectricityBillingCycle cycle) {
+        validateFinalizedElectricityCycle(cycle);
+        Path dest = appSettingsService.getPdfStatementsDirectory();
+        boolean allowCreate = !appSettingsService.isUsingCustomPdfStatementsDirectory();
+        ensureDestinationReady(dest, allowCreate);
+        return dest.resolve(buildDefaultFilename(cycle.billingPeriodLabel(), cycle.billId()));
+    }
+
+    /**
      * Exports a finalized {@link WaterBillingCycle} to the currently configured PDF destination.
      * Never silently redirects to another folder if the configured destination is unavailable.
      */
@@ -101,6 +115,20 @@ public final class StatementPdfExportService {
     ) {
         validateFinalizedCycle(cycle);
         PrintableBillingPacket packet = PrintableBillingPacket.fromWaterBillingCycle(cycle);
+        Path dest = appSettingsService.getPdfStatementsDirectory();
+        boolean allowCreate = !appSettingsService.isUsingCustomPdfStatementsDirectory();
+        return exportPacket(packet, dest, allowCreate, overwritePolicy, null);
+    }
+
+    /**
+     * Exports a finalized {@link ElectricityBillingCycle} to the currently configured PDF destination.
+     */
+    public PdfExportResult exportElectricityBillingCycle(
+            ElectricityBillingCycle cycle,
+            PdfOverwritePolicy overwritePolicy
+    ) {
+        validateFinalizedElectricityCycle(cycle);
+        PrintableBillingPacket packet = PrintableBillingPacket.fromElectricityBillingCycle(cycle);
         Path dest = appSettingsService.getPdfStatementsDirectory();
         boolean allowCreate = !appSettingsService.isUsingCustomPdfStatementsDirectory();
         return exportPacket(packet, dest, allowCreate, overwritePolicy, null);
@@ -119,6 +147,41 @@ public final class StatementPdfExportService {
         validateFinalizedCycle(cycle);
         PrintableBillingPacket packet = PrintableBillingPacket.fromWaterBillingCycle(cycle);
         return exportPacket(packet, destinationDirectory, allowCreateDirectory, overwritePolicy, null);
+    }
+
+    /**
+     * Exports a finalized {@link ElectricityBillingCycle} to an explicit destination directory.
+     */
+    public PdfExportResult exportElectricityBillingCycleToDirectory(
+            ElectricityBillingCycle cycle,
+            Path destinationDirectory,
+            boolean allowCreateDirectory,
+            PdfOverwritePolicy overwritePolicy
+    ) {
+        validateFinalizedElectricityCycle(cycle);
+        PrintableBillingPacket packet = PrintableBillingPacket.fromElectricityBillingCycle(cycle);
+        return exportPacket(packet, destinationDirectory, allowCreateDirectory, overwritePolicy, null);
+    }
+
+    /**
+     * Exports combined finalized Water and Electricity billing cycles for the same period
+     * to the configured destination without recalculating historical data.
+     */
+    public PdfExportResult exportCombinedCycles(
+            WaterBillingCycle waterCycle,
+            ElectricityBillingCycle electricityCycle,
+            PdfOverwritePolicy overwritePolicy
+    ) {
+        if (waterCycle != null) {
+            validateFinalizedCycle(waterCycle);
+        }
+        if (electricityCycle != null) {
+            validateFinalizedElectricityCycle(electricityCycle);
+        }
+        PrintableBillingPacket packet = PrintableBillingPacket.fromCombinedCycles(waterCycle, electricityCycle);
+        Path dest = appSettingsService.getPdfStatementsDirectory();
+        boolean allowCreate = !appSettingsService.isUsingCustomPdfStatementsDirectory();
+        return exportPacket(packet, dest, allowCreate, overwritePolicy, null);
     }
 
     /**
@@ -164,6 +227,18 @@ public final class StatementPdfExportService {
         }
         if (cycle.householdStatements().isEmpty()) {
             throw new ValidationException("This billing cycle has no household statements to export.");
+        }
+    }
+
+    private static void validateFinalizedElectricityCycle(ElectricityBillingCycle cycle) {
+        if (cycle == null) {
+            throw new ValidationException("Select a finalized electricity billing cycle to export.");
+        }
+        if (cycle.status() != ElectricityBillStatus.FINALIZED) {
+            throw new ValidationException("Only finalized electricity billing cycles can be exported to PDF.");
+        }
+        if (cycle.householdStatements().isEmpty()) {
+            throw new ValidationException("This electricity billing cycle has no household statements to export.");
         }
     }
 

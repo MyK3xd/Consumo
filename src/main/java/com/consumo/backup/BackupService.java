@@ -2,6 +2,9 @@ package com.consumo.backup;
 
 import com.consumo.model.AdditionalChargeAllocation;
 import com.consumo.model.Consumer;
+import com.consumo.model.ElectricityBillingCycle;
+import com.consumo.model.ElectricityChargeAllocation;
+import com.consumo.model.HouseholdElectricityStatement;
 import com.consumo.model.HouseholdWaterStatement;
 import com.consumo.model.MeterReadingCorrection;
 import com.consumo.model.MeterReadingCorrectionInput;
@@ -9,6 +12,9 @@ import com.consumo.model.UtilityAssignment;
 import com.consumo.model.WaterBillingCycle;
 import com.consumo.storage.AppPreferencesStore;
 import com.consumo.storage.CsvConsumerRepository;
+import com.consumo.storage.CsvElectricityBillingRepository;
+import com.consumo.storage.CsvElectricityRateRepository;
+import com.consumo.storage.CsvElectricityReadingCorrectionRepository;
 import com.consumo.storage.CsvUtilityAssignmentRepository;
 import com.consumo.storage.CsvWaterBillingRepository;
 import com.consumo.storage.CsvWaterRateRepository;
@@ -68,7 +74,13 @@ public final class BackupService {
             StorageConfig.WATER_BILL_STATEMENTS_FILE_NAME,
             StorageConfig.WATER_BILL_CHARGES_FILE_NAME,
             StorageConfig.WATER_BILL_PROVIDER_ITEMS_FILE_NAME,
-            StorageConfig.WATER_READING_CORRECTIONS_FILE_NAME
+            StorageConfig.WATER_READING_CORRECTIONS_FILE_NAME,
+            StorageConfig.ELECTRICITY_RATES_FILE_NAME,
+            StorageConfig.ELECTRICITY_BILLS_FILE_NAME,
+            StorageConfig.ELECTRICITY_BILL_STATEMENTS_FILE_NAME,
+            StorageConfig.ELECTRICITY_BILL_CHARGES_FILE_NAME,
+            StorageConfig.ELECTRICITY_BILL_PROVIDER_ITEMS_FILE_NAME,
+            StorageConfig.ELECTRICITY_READING_CORRECTIONS_FILE_NAME
     );
 
     private final StorageConfig storageConfig;
@@ -230,6 +242,12 @@ public final class BackupService {
         Path waterChargesFile = backupDir.resolve(StorageConfig.WATER_BILL_CHARGES_FILE_NAME);
         Path waterProviderItemsFile = backupDir.resolve(StorageConfig.WATER_BILL_PROVIDER_ITEMS_FILE_NAME);
         Path waterCorrectionsFile = backupDir.resolve(StorageConfig.WATER_READING_CORRECTIONS_FILE_NAME);
+        Path elecRatesFile = backupDir.resolve(StorageConfig.ELECTRICITY_RATES_FILE_NAME);
+        Path elecBillsFile = backupDir.resolve(StorageConfig.ELECTRICITY_BILLS_FILE_NAME);
+        Path elecStatementsFile = backupDir.resolve(StorageConfig.ELECTRICITY_BILL_STATEMENTS_FILE_NAME);
+        Path elecChargesFile = backupDir.resolve(StorageConfig.ELECTRICITY_BILL_CHARGES_FILE_NAME);
+        Path elecProviderItemsFile = backupDir.resolve(StorageConfig.ELECTRICITY_BILL_PROVIDER_ITEMS_FILE_NAME);
+        Path elecCorrectionsFile = backupDir.resolve(StorageConfig.ELECTRICITY_READING_CORRECTIONS_FILE_NAME);
         Path backupSettingsFile = backupDir.resolve(StorageConfig.SETTINGS_FILE_NAME);
 
         for (String required : REQUIRED_DATA_FILES) {
@@ -246,6 +264,8 @@ public final class BackupService {
         List<UtilityAssignment> assignments;
         List<WaterBillingCycle> bills;
         List<MeterReadingCorrection> corrections;
+        List<ElectricityBillingCycle> electricityBills;
+        List<MeterReadingCorrection> electricityCorrections;
         try {
             consumers = CsvConsumerRepository.loadAndValidateFile(consumersFile);
             assignments = CsvUtilityAssignmentRepository.loadAndValidateFile(utilitiesFile);
@@ -257,6 +277,14 @@ public final class BackupService {
                     waterProviderItemsFile
             );
             corrections = CsvWaterReadingCorrectionRepository.loadAndValidateFile(waterCorrectionsFile);
+            CsvElectricityRateRepository.loadAndValidateFile(elecRatesFile);
+            electricityBills = CsvElectricityBillingRepository.loadAndValidateFiles(
+                    elecBillsFile,
+                    elecStatementsFile,
+                    elecChargesFile,
+                    elecProviderItemsFile
+            );
+            electricityCorrections = CsvElectricityReadingCorrectionRepository.loadAndValidateFile(elecCorrectionsFile);
             AppPreferencesStore.validateSettingsFileIfPresent(backupSettingsFile);
         } catch (StorageException ex) {
             throw new BackupException("Backup validation failed: " + ex.getMessage(), ex);
@@ -264,6 +292,10 @@ public final class BackupService {
 
         Set<String> validBillIds = bills.stream()
                 .map(WaterBillingCycle::billId)
+                .collect(Collectors.toSet());
+
+        Set<String> validElectricityBillIds = electricityBills.stream()
+                .map(ElectricityBillingCycle::billId)
                 .collect(Collectors.toSet());
 
         Set<String> validConsumerIds = consumers.stream()
@@ -314,6 +346,47 @@ public final class BackupService {
             if (MeterReadingCorrectionInput.METER_SUBMETER.equals(correction.meterType())) {
                 validateConsumerReference(
                         "reading correction '" + correction.correctionId() + "'",
+                        correction.consumerId(),
+                        validConsumerIds
+                );
+            }
+        }
+
+        for (ElectricityBillingCycle bill : electricityBills) {
+            for (HouseholdElectricityStatement statement : bill.householdStatements()) {
+                validateConsumerReference(
+                        "electricity statement '" + statement.statementId() + "'",
+                        statement.consumerId(),
+                        validConsumerIds
+                );
+            }
+            for (ElectricityChargeAllocation charge : bill.additionalCharges()) {
+                for (String consumerId : charge.householdAllocations().keySet()) {
+                    validateConsumerReference(
+                            "electricity charge '" + charge.chargeId() + "'",
+                            consumerId,
+                            validConsumerIds
+                    );
+                }
+            }
+        }
+
+        for (MeterReadingCorrection correction : electricityCorrections) {
+            if (!validElectricityBillIds.contains(correction.billId())) {
+                throw new BackupException(
+                        "Backup validation failed: electricity reading correction '" + correction.correctionId()
+                                + "' references unknown bill ID '" + correction.billId() + "'."
+                );
+            }
+            if (!correction.sourceBillId().isBlank() && !validElectricityBillIds.contains(correction.sourceBillId())) {
+                throw new BackupException(
+                        "Backup validation failed: electricity reading correction '" + correction.correctionId()
+                                + "' references unknown source bill ID '" + correction.sourceBillId() + "'."
+                );
+            }
+            if (MeterReadingCorrectionInput.METER_SUBMETER.equals(correction.meterType())) {
+                validateConsumerReference(
+                        "electricity reading correction '" + correction.correctionId() + "'",
                         correction.consumerId(),
                         validConsumerIds
                 );

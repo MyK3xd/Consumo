@@ -1,5 +1,6 @@
 package com.consumo.ui.views;
 
+import com.consumo.model.ElectricityBillingCycle;
 import com.consumo.model.PdfExportResult;
 import com.consumo.model.PdfOverwritePolicy;
 import com.consumo.model.StatementPdfLayoutMode;
@@ -91,6 +92,69 @@ final class StatementPdfExportWorkflow {
             PdfExportResult result = usingAlternateDirectory
                     ? exportService.exportWaterBillingCycleToDirectory(cycle, targetDirectory, false, policy)
                     : exportService.exportWaterBillingCycle(cycle, policy);
+
+            if (usingAlternateDirectory && appSettingsService != null) {
+                offerSaveAlternateAsDefault(owner, themeManager, appSettingsService, targetDirectory);
+            }
+
+            if (onSuccessMessage != null) {
+                onSuccessMessage.accept("PDF saved: " + result.filePath());
+            }
+            showSuccessDialog(owner, themeManager, result);
+        } catch (PdfDestinationUnavailableException | PdfFileAlreadyExistsException | ValidationException | StorageException ex) {
+            reportError(owner, themeManager, onErrorMessage, ex.getMessage());
+        }
+    }
+
+    static void runElectricityExport(
+            Window owner,
+            ThemeManager themeManager,
+            StatementPdfExportService exportService,
+            AppSettingsService appSettingsService,
+            ElectricityBillingCycle cycle,
+            Consumer<String> onSuccessMessage,
+            Consumer<String> onErrorMessage
+    ) {
+        if (exportService == null) {
+            reportError(owner, themeManager, onErrorMessage, "PDF export service is not available.");
+            return;
+        }
+
+        Path targetDirectory;
+        boolean usingAlternateDirectory = false;
+        Path defaultTargetFile;
+
+        try {
+            defaultTargetFile = exportService.resolveTargetFileInConfiguredDestination(cycle);
+            targetDirectory = defaultTargetFile.getParent();
+        } catch (PdfDestinationUnavailableException unavailable) {
+            Optional<Path> alternate = promptForAlternateFolder(owner, themeManager, unavailable);
+            if (alternate.isEmpty()) {
+                return;
+            }
+            targetDirectory = alternate.get();
+            usingAlternateDirectory = true;
+            defaultTargetFile = targetDirectory.resolve(
+                    exportService.buildDefaultFilename(cycle.billingPeriodLabel(), cycle.billId())
+            );
+        } catch (ValidationException | StorageException ex) {
+            reportError(owner, themeManager, onErrorMessage, ex.getMessage());
+            return;
+        }
+
+        PdfOverwritePolicy policy = PdfOverwritePolicy.FAIL_IF_EXISTS;
+        if (Files.exists(defaultTargetFile)) {
+            Optional<PdfOverwritePolicy> choice = promptOverwritePolicy(owner, themeManager, defaultTargetFile);
+            if (choice.isEmpty()) {
+                return;
+            }
+            policy = choice.get();
+        }
+
+        try {
+            PdfExportResult result = usingAlternateDirectory
+                    ? exportService.exportElectricityBillingCycleToDirectory(cycle, targetDirectory, false, policy)
+                    : exportService.exportElectricityBillingCycle(cycle, policy);
 
             if (usingAlternateDirectory && appSettingsService != null) {
                 offerSaveAlternateAsDefault(owner, themeManager, appSettingsService, targetDirectory);

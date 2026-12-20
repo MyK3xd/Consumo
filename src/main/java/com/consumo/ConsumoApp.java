@@ -88,6 +88,8 @@ public final class ConsumoApp extends Application {
             BillGenerationView view = new BillGenerationView(
                     appContext.getWaterRateService(),
                     appContext.getWaterBillingService(),
+                    appContext.getElectricityRateService(),
+                    appContext.getElectricityBillingService(),
                     appContext.getAppSettingsService(),
                     themeManager
             );
@@ -102,6 +104,7 @@ public final class ConsumoApp extends Application {
         controller.registerView(NavDestination.BILLING_HISTORY, () -> {
             BillingHistoryView view = new BillingHistoryView(
                     appContext.getWaterBillingService(),
+                    appContext.getElectricityBillingService(),
                     appContext.getStatementPdfExportService(),
                     appContext.getAppSettingsService(),
                     themeManager

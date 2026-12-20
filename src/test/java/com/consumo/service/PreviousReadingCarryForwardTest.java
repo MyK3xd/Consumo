@@ -258,10 +258,10 @@ class PreviousReadingCarryForwardTest {
         assertEquals(0, new BigDecimal("6").compareTo(corrections.get(0).correctedPreviousReading()));
         assertEquals("Submeter recalibrated after replacement", corrections.get(0).reason());
 
-        // Backup & restore preserves all 8 CSV files + settings.properties (9 files total)
+        // Backup & restore preserves all 14 CSV files + settings.properties (15 files total)
         BackupRecord backup = context.getBackupService().createBackup();
         RestoreResult restored = context.getBackupService().restoreBackup(backup.directory());
-        assertEquals(9, restored.restoredFileCount());
+        assertEquals(15, restored.restoredFileCount());
         assertEquals(1, context.getWaterBillingService().getReadingCorrectionsForBill(bill2.billId()).size());
     }
 }

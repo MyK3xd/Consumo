@@ -63,6 +63,23 @@ public final class AppSettingsService {
     }
 
     /**
+     * Returns the configured default electricity service provider name (defaults to "Meralco").
+     */
+    public String getDefaultElectricityProviderName() {
+        return preferencesStore.getElectricityProviderName();
+    }
+
+    /**
+     * Persists a new default electricity service provider name without modifying previously finalized bills.
+     */
+    public void setDefaultElectricityProviderName(String providerName) {
+        if (providerName == null || providerName.isBlank()) {
+            throw new ValidationException("Electricity service provider name cannot be blank.");
+        }
+        preferencesStore.setElectricityProviderName(providerName.trim());
+    }
+
+    /**
      * Returns whether custom provider bill item descriptions should be remembered for reuse.
      * Defaults to {@code true} (ON).
      */
@@ -97,6 +114,27 @@ public final class AppSettingsService {
             return;
         }
         preferencesStore.addRememberedProviderItemDescriptions(descriptions);
+    }
+
+    /**
+     * Returns remembered custom electricity provider bill item descriptions when the shared
+     * remember preference is enabled, or an empty list when disabled.
+     */
+    public List<String> getRememberedElectricityProviderItemDescriptions() {
+        if (!isRememberCustomProviderItemsEnabled()) {
+            return List.of();
+        }
+        return preferencesStore.loadRememberedElectricityProviderItemDescriptions();
+    }
+
+    /**
+     * Remembers custom electricity provider bill item descriptions if the preference is enabled.
+     */
+    public void rememberElectricityProviderItemDescriptions(Collection<String> descriptions) {
+        if (!isRememberCustomProviderItemsEnabled() || descriptions == null || descriptions.isEmpty()) {
+            return;
+        }
+        preferencesStore.addRememberedElectricityProviderItemDescriptions(descriptions);
     }
 
     /**
